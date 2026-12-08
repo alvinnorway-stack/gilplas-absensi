@@ -1,0 +1,198 @@
+// Jemput Gilplas: HP kru armada. Foto barang dan nota timbang lapak dikirim ke Google Drive lewat Apps Script,
+// lalu laptop SI menariknya untuk dibaca (OCR) dan dicocokkan dengan timbang ulang gudang.
+const $ = (s) => document.querySelector(s);
+const simpan = (k, v) => { try { localStorage.setItem(`gilplas.${k}`, JSON.stringify(v)); } catch { /* penyimpanan HP penuh */ } };
+const ambil = (k, awal) => { try { return JSON.parse(localStorage.getItem(`gilplas.${k}`)) ?? awal; } catch { return awal; } };
+const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const tglPanjang = (t) => { const d = new Date(`${t}T00:00:00`); return Number.isNaN(d.getTime()) ? t : `${HARI[d.getDay()]}, ${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`; };
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Pengaturan dipakai bersama halaman absensi (alamat situs sama)
+const atur = ambil('atur', { url: '', pin: '' });
+let tugas = ambil('jemput_tugas', []);
+let foto = ambil('jemput_foto', []); // { jemput_id, jenis, file_id }
+let antri = []; // foto yang belum terkirim di sesi ini: { kunci, jemput_id, jenis, data, mime, status }
+let aktif = null;
+
+async function minta(params) {
+  const u = new URL(atur.url);
+  Object.entries({ ...params, pin: atur.pin }).forEach(([k, v]) => u.searchParams.set(k, v));
+  const j = await (await fetch(u, { redirect: 'follow' })).json();
+  if (!j.ok) throw new Error(j.galat || 'Gagal');
+  return j;
+}
+async function kirim(isi) {
+  const j = await (await fetch(atur.url, { method: 'POST', body: JSON.stringify({ ...isi, pin: atur.pin }), redirect: 'follow' })).json();
+  if (!j.ok) throw new Error(j.galat || 'Gagal');
+  return j;
+}
+
+function tampilSinyal() {
+  const s = $('#sinyal');
+  const belum = antri.filter((x) => x.status !== 'ok').length;
+  if (!atur.url) { s.textContent = 'belum diatur'; s.className = 'lencana kuning'; return; }
+  if (!navigator.onLine) { s.textContent = 'offline'; s.className = 'lencana kuning'; return; }
+  s.textContent = belum ? `${belum} foto belum terkirim` : 'terhubung';
+  s.className = `lencana ${belum ? 'kuning' : 'hijau'}`;
+}
+
+async function muatTugas() {
+  const el = $('#daftar-tugas');
+  if (!atur.url) { el.innerHTML = '<div class="kosong">Isi alamat dan PIN di Pengaturan dulu.</div>'; return; }
+  try {
+    const j = await minta({ aksi: 'jemput' });
+    tugas = j.tugas; foto = j.foto.map((f) => ({ jemput_id: f.jemput_id, jenis: f.jenis, file_id: f.file_id }));
+    simpan('jemput_tugas', tugas); simpan('jemput_foto', foto);
+  } catch (e) {
+    if (!tugas.length) { el.innerHTML = `<div class="kosong">Gagal memuat tugas: ${esc(e.message)}</div>`; return; }
+  }
+  tampilTugas();
+}
+
+function hitungFoto(id, jenis) {
+  return foto.filter((f) => String(f.jemput_id) === String(id) && f.jenis === jenis).length
+    + antri.filter((f) => String(f.jemput_id) === String(id) && f.jenis === jenis && f.status !== 'ok').length;
+}
+function tampilTugas() {
+  const el = $('#daftar-tugas');
+  if (!tugas.length) { el.innerHTML = '<div class="kosong">Belum ada tugas jemput. Minta admin mengirim tugas dari laptop.</div>'; return; }
+  el.innerHTML = tugas.map((t) => `
+    <button type="button" class="kartu-orang tugas" data-id="${esc(t.id)}">
+      <div class="nama"><strong>${esc(t.lapak)}</strong><span class="chip ${t.status === 'dijemput' ? 'ok' : ''}">${t.status === 'dijemput' ? 'sudah dijemput' : 'belum'}</span></div>
+      <div class="ket">${esc(t.nomor)} · ${esc(tglPanjang(t.tanggal))}${t.kota ? ` · ${esc(t.kota)}` : ''}</div>
+      ${t.armada || t.kru ? `<div class="ket">${esc([t.armada, t.kru].filter(Boolean).join(' · '))}</div>` : ''}
+      <div class="jumlah"><span class="chip">${hitungFoto(t.id, 'barang')} foto barang</span><span class="chip">${hitungFoto(t.id, 'nota')} foto nota</span></div>
+    </button>`).join('');
+  el.querySelectorAll('.tugas').forEach((b) => b.addEventListener('click', () => buka(b.dataset.id)));
+}
+
+function buka(id) {
+  aktif = tugas.find((t) => String(t.id) === String(id));
+  if (!aktif) return;
+  pindah('satu');
+  $('#info-tugas').innerHTML = `
+    <div class="nama"><strong>${esc(aktif.lapak)}</strong><span class="sub">${esc(aktif.nomor)}</span></div>
+    <div class="sub">${esc(tglPanjang(aktif.tanggal))}${aktif.alamat ? ` · ${esc(aktif.alamat)}` : aktif.kota ? ` · ${esc(aktif.kota)}` : ''}</div>
+    ${aktif.hp ? `<div class="sub">HP lapak: <a href="tel:${esc(aktif.hp)}">${esc(aktif.hp)}</a></div>` : ''}
+    ${aktif.catatan ? `<div class="sub">Catatan admin: ${esc(aktif.catatan)}</div>` : ''}`;
+  $('#catatan-kru').value = aktif.catatan_kru || '';
+  $('#pesan-satu').hidden = true;
+  tampilGaleri();
+}
+
+function tampilGaleri() {
+  for (const jenis of ['barang', 'nota']) {
+    const el = $(`#foto-${jenis}`);
+    const terkirim = foto.filter((f) => String(f.jemput_id) === String(aktif.id) && f.jenis === jenis && !antri.some((a) => a.file_id === f.file_id));
+    el.innerHTML = antri.filter((f) => String(f.jemput_id) === String(aktif.id) && f.jenis === jenis).map((f) => `
+      <figure><img src="data:${f.mime};base64,${f.data}" alt="Foto ${jenis}">
+        <figcaption class="${f.status === 'ok' ? 'ok' : f.status === 'gagal' ? 'gagal' : ''}">${f.status === 'ok' ? 'terkirim' : f.status === 'gagal' ? 'gagal, ketuk untuk ulang' : 'mengirim…'}</figcaption></figure>`).join('')
+      + terkirim.map(() => '<figure><figcaption class="ok">terkirim sebelumnya</figcaption></figure>').join('');
+    el.querySelectorAll('figure').forEach((fig, i) => fig.addEventListener('click', () => {
+      const f = antri.filter((x) => String(x.jemput_id) === String(aktif.id) && x.jenis === jenis)[i];
+      if (f && f.status === 'gagal') unggah(f);
+    }));
+  }
+  tampilSinyal();
+}
+
+// Perkecil foto (sisi terpanjang 1600 px, JPEG) supaya cepat terkirim lewat sinyal lapak
+function perkecil(file, maks = 1600) {
+  return new Promise((selesai, gagal) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, maks / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      selesai(c.toDataURL('image/jpeg', 0.8).split(',')[1]);
+    };
+    img.onerror = () => gagal(new Error('Foto tidak bisa dibaca'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function unggah(f) {
+  f.status = 'kirim'; tampilGaleri();
+  try {
+    const r = await kirim({ aksi: 'jemput_foto', jemput_id: f.jemput_id, jenis: f.jenis, mime: f.mime, data: f.data });
+    f.status = 'ok'; f.file_id = r.file_id;
+    foto.push({ jemput_id: f.jemput_id, jenis: f.jenis, file_id: r.file_id }); simpan('jemput_foto', foto);
+  } catch (e) {
+    f.status = 'gagal'; f.galat = e.message;
+  }
+  if (aktif) tampilGaleri();
+}
+
+async function pilihFoto(e) {
+  const jenis = e.target.dataset.jenis;
+  const files = [...(e.target.files || [])];
+  e.target.value = '';
+  for (const file of files) {
+    try {
+      const f = { kunci: `${Date.now()}-${Math.random()}`, jemput_id: aktif.id, jenis, mime: 'image/jpeg', data: await perkecil(file), status: 'kirim' };
+      antri.push(f);
+      unggah(f);
+    } catch (err) { pesan(err.message, 'merah'); }
+  }
+  tampilGaleri();
+}
+
+function pesan(t, w = '') { const p = $('#pesan-satu'); p.hidden = false; p.textContent = t; p.className = `status ${w}`; }
+
+async function selesai() {
+  const id = aktif.id;
+  const menunggu = antri.filter((f) => String(f.jemput_id) === String(id) && f.status !== 'ok');
+  if (menunggu.length) { pesan(`${menunggu.length} foto belum terkirim. Tunggu atau ketuk foto yang gagal untuk mengirim ulang.`, 'kuning'); return; }
+  if (!hitungFoto(id, 'nota') && !confirm('Belum ada foto nota timbang. Tetap tandai selesai?')) return;
+  if (!hitungFoto(id, 'barang') && !confirm('Belum ada foto barang. Tetap tandai selesai?')) return;
+  const tombol = $('#selesai'); tombol.disabled = true;
+  try {
+    await kirim({ aksi: 'jemput_status', jemput_id: id, status: 'dijemput', catatan_kru: $('#catatan-kru').value.trim() });
+    aktif.status = 'dijemput'; aktif.catatan_kru = $('#catatan-kru').value.trim(); simpan('jemput_tugas', tugas);
+    pesan('Terkirim ke gudang. Admin akan menarik foto ini di laptop.', 'hijau');
+  } catch (e) { pesan(`Gagal mengirim: ${e.message}. Pastikan ada sinyal lalu ulangi.`, 'merah'); } finally { tombol.disabled = false; }
+}
+
+// Pilihan: tetap bisa dibagikan ke grup WA operasional
+async function bagiWa() {
+  const daftar = antri.filter((f) => String(f.jemput_id) === String(aktif.id));
+  const teks = `Jemput ${aktif.nomor} ${aktif.lapak}${$('#catatan-kru').value.trim() ? `: ${$('#catatan-kru').value.trim()}` : ''}`;
+  try {
+    const files = await Promise.all(daftar.map(async (f, i) => new File([await (await fetch(`data:${f.mime};base64,${f.data}`)).blob()], `${aktif.nomor}-${f.jenis}-${i + 1}.jpg`, { type: f.mime })));
+    if (files.length && navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, text: teks });
+    else window.open(`https://wa.me/?text=${encodeURIComponent(teks)}`, '_blank');
+  } catch (e) { if (e.name !== 'AbortError') pesan(`Tidak bisa membagikan: ${e.message}`, 'kuning'); }
+}
+
+function pindah(hal) {
+  document.querySelectorAll('.hal').forEach((s) => { s.hidden = s.id !== `hal-${hal}`; });
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('aktif', b.dataset.hal === hal || (hal === 'satu' && b.dataset.hal === 'tugas')));
+  if (hal === 'tugas') { aktif = null; tampilTugas(); }
+  window.scrollTo(0, 0);
+}
+
+function mulai() {
+  $('#atur-url').value = atur.url || ''; $('#atur-pin').value = atur.pin || '';
+  document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => (b.dataset.hal === 'tugas' ? (pindah('tugas'), muatTugas()) : pindah(b.dataset.hal))));
+  $('#kembali').addEventListener('click', () => { pindah('tugas'); muatTugas(); });
+  $('#muat-tugas').addEventListener('click', muatTugas);
+  document.querySelectorAll('input[type=file][data-jenis]').forEach((i) => i.addEventListener('change', pilihFoto));
+  $('#selesai').addEventListener('click', selesai);
+  $('#bagi-wa').addEventListener('click', bagiWa);
+  $('#atur-simpan').addEventListener('click', async () => {
+    atur.url = $('#atur-url').value.trim(); atur.pin = $('#atur-pin').value.trim();
+    simpan('atur', { ...ambil('atur', {}), ...atur });
+    $('#pesan-atur').textContent = 'Memuat…';
+    try { await minta({ aksi: 'jemput' }); $('#pesan-atur').textContent = 'Tersambung.'; pindah('tugas'); muatTugas(); } catch (e) { $('#pesan-atur').textContent = `Gagal: ${e.message}`; }
+    tampilSinyal();
+  });
+  window.addEventListener('online', () => { antri.filter((f) => f.status === 'gagal').forEach(unggah); tampilSinyal(); });
+  window.addEventListener('offline', tampilSinyal);
+  window.addEventListener('beforeunload', (e) => { if (antri.some((f) => f.status !== 'ok')) e.preventDefault(); });
+  tampilSinyal();
+  if (atur.url) muatTugas(); else pindah('atur');
+}
+mulai();

@@ -1,0 +1,2 @@
+{ "name": "Jemput Gilplas", "short_name": "Jemput", "start_url": "./jemput.html", "display": "standalone", "background_color": "#F6F6F3", "theme_color": "#0F766E", "orientation": "portrait",
+  "icons": [{ "src": "ikon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }] }

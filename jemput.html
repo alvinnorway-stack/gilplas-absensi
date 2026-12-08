@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0F766E">
+  <title>Jemput Gilplas</title>
+  <link rel="manifest" href="manifest-jemput.json">
+  <link rel="icon" href="ikon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div><strong>Jemput Gilplas</strong><span id="judul-sub" class="sub">Tugas jemput armada</span></div>
+    <span id="sinyal" class="lencana">memuat…</span>
+  </header>
+
+  <main>
+    <!-- Daftar tugas -->
+    <section id="hal-tugas" class="hal">
+      <div class="baris-atas">
+        <h2>Tugas jemput</h2>
+        <button type="button" id="muat-tugas" class="tombol kecil">Muat ulang</button>
+      </div>
+      <p class="sub">Pilih lapak yang sedang dijemput, lalu foto barang dan nota timbangnya.</p>
+      <div id="daftar-tugas"></div>
+    </section>
+
+    <!-- Satu tugas -->
+    <section id="hal-satu" class="hal" hidden>
+      <button type="button" id="kembali" class="tombol-teks">← Semua tugas</button>
+      <div id="info-tugas" class="kartu-orang"></div>
+
+      <h3>1. Foto barang yang diangkut</h3>
+      <div id="foto-barang" class="galeri"></div>
+      <label class="tombol penuh">Ambil foto barang<input type="file" accept="image/*" capture="environment" multiple hidden data-jenis="barang"></label>
+
+      <h3>2. Foto nota timbang lapak</h3>
+      <p class="sub">Seluruh kertas masuk foto, tulisan jelas dan tidak silau. Contoh baris: 86 − 16.</p>
+      <div id="foto-nota" class="galeri"></div>
+      <label class="tombol penuh">Ambil foto nota timbang<input type="file" accept="image/*" capture="environment" multiple hidden data-jenis="nota"></label>
+
+      <h3>3. Catatan (boleh kosong)</h3>
+      <textarea id="catatan-kru" rows="2" placeholder="mis. barang basah, sebagian belum ditimbang"></textarea>
+
+      <div id="pesan-satu" class="status" hidden></div>
+      <button type="button" id="selesai" class="tombol utama penuh">Selesai dijemput, kirim ke gudang</button>
+      <button type="button" id="bagi-wa" class="tombol-teks">Bagikan foto ke WhatsApp (pilihan)</button>
+    </section>
+
+    <!-- Pengaturan -->
+    <section id="hal-atur" class="hal" hidden>
+      <h2>Pengaturan</h2>
+      <p class="sub">Sama dengan HP absensi: alamat Apps Script dan PIN dari admin.</p>
+      <div class="isian"><label for="atur-url">Alamat penghubung (Apps Script)</label><input id="atur-url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></div>
+      <div class="isian"><label for="atur-pin">PIN</label><input id="atur-pin" inputmode="numeric" autocomplete="off"></div>
+      <button type="button" id="atur-simpan" class="tombol utama penuh">Simpan dan muat tugas</button>
+      <div id="pesan-atur" class="sub"></div>
+    </section>
+  </main>
+
+  <nav style="grid-template-columns: repeat(2, 1fr)">
+    <button type="button" data-hal="tugas" class="aktif">Tugas</button>
+    <button type="button" data-hal="atur">Pengaturan</button>
+  </nav>
+  <script type="module" src="jemput.js"></script>
+</body>
+</html>
