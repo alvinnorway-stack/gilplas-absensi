@@ -28,6 +28,8 @@
         <div id="bingkai" class="bingkai"></div>
       </div>
       <div id="status" class="status">Menyiapkan kamera…</div>
+      <div id="langkah-scan" class="langkah-scan" hidden></div>
+      <button type="button" id="catat-manual" class="tombol penuh" hidden></button>
       <div id="hasil" class="hasil" hidden></div>
       <button type="button" id="ganti-kamera" class="tombol-teks">Ganti kamera depan/belakang</button>
     </section>
@@ -74,7 +76,7 @@
       <div class="isian"><label for="atur-pin">PIN</label><input id="atur-pin" type="password" autocomplete="off"></div>
       <div class="isian"><label for="atur-ambang">Ketelitian pengenalan</label>
         <select id="atur-ambang"><option value="0.45">Ketat (0,45)</option><option value="0.5" selected>Normal (0,50)</option><option value="0.55">Longgar (0,55)</option></select></div>
-      <label class="centang"><input type="checkbox" id="atur-kedip" checked><span>Wajib berkedip saat scan (mencegah absen pakai foto)</span></label>
+      <label class="centang"><input type="checkbox" id="atur-kedip" checked><span>Wajib menoleh atau berkedip saat scan (mencegah absen pakai foto)</span></label>
       <button type="button" id="atur-simpan" class="tombol utama penuh">Simpan dan muat data</button>
       <div id="pesan-atur" class="pesan" hidden></div>
       <p class="sub" id="ringkas-data"></p>

@@ -12,7 +12,7 @@ h2 { font-size: 18px; margin: 4px 0 8px; } h3 { font-size: 15px; margin: 18px 0 
 .sub { color: var(--abu); font-size: 13.5px; }
 .lencana { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: #ffffff22; white-space: nowrap; }
 .lencana.hijau { background: #9FE1D6; color: var(--tua); } .lencana.kuning { background: #FDE68A; color: #7A3E06; }
-.kamera { position: relative; width: 100%; aspect-ratio: 3 / 4; max-height: 58vh; background: #000; border-radius: 14px; overflow: hidden; }
+.kamera { position: relative; width: 100%; aspect-ratio: 3 / 4; max-height: 46vh; background: #000; border-radius: 14px; overflow: hidden; }
 .kamera.kecil { aspect-ratio: 4 / 3; max-height: 40vh; margin: 10px 0; }
 .kamera video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .bingkai { position: absolute; inset: 12% 16%; border: 3px dashed #ffffff88; border-radius: 50%; transition: border-color .2s; }
@@ -41,3 +41,12 @@ select.beda { background: #FFF8DB; border-color: #E2B93B; }
 .pesan { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: #EEF4FB; border: 1px solid #B6CCE6; }
 .pesan.hijau { background: #ECFDF3; border-color: #75E0A7; } .pesan.kuning { background: #FFF8EB; border-color: #F5CF8B; } .pesan.merah { background: #FEF3F2; border-color: #F3B8B2; color: #912018; }
 .chip { display: inline-block; margin: 3px 2px; padding: 4px 9px; border-radius: 99px; background: #F0F0EB; font-size: 13px; } .chip.ok { background: #D1FADF; color: #05603A; }
+
+.hasil[hidden], .langkah-scan[hidden], #catat-manual[hidden] { display: none; }
+.langkah-scan { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; margin: 0 0 8px; padding: 12px 14px; border-radius: 10px; background: #fff; border: 1px solid var(--garis); font-size: 15px; }
+.langkah-scan > span:not(.meter) { grid-column: 1 / -1; color: #475467; font-weight: 600; }
+.langkah-scan > span.ok { color: #05603A; }
+.langkah-scan .meter { height: 10px; border-radius: 6px; background: #EAECF0; overflow: hidden; }
+.langkah-scan .meter i { display: block; height: 100%; background: #34D399; transition: width .15s; }
+.langkah-scan small { color: #667085; min-width: 92px; text-align: right; }
+#catat-manual { margin-bottom: 8px; }

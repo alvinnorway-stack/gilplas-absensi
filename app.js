@@ -66,7 +66,8 @@ function siapkanPencocok() {
   const label = data.wajah.filter((w) => w.d && w.d.length === 128).map((w) => new faceapi.LabeledFaceDescriptors(String(w.kode), [new Float32Array(w.d)]));
   pencocok = label.length ? new faceapi.FaceMatcher(label, Number(atur.ambang) || 0.5) : null;
 }
-const opsiDeteksi = () => new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+// Ambang deteksi rendah supaya wajah di cahaya redup tetap terbaca; salah orang tetap dicegah oleh pencocokan ciri wajah
+const opsiDeteksi = () => new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.35 });
 async function muatModel() {
   // GPU (webgl) di HP; ?backend=cpu untuk HP yang bermasalah dengan GPU
   const minta = new URLSearchParams(location.search).get('backend') || 'webgl';
@@ -80,12 +81,18 @@ async function muatModel() {
   ]);
   modelSiap = true;
 }
-// Rasio bukaan mata (EAR) dari 6 titik mata; turun tajam saat berkedip
+// Rasio bukaan mata (EAR) dari 6 titik mata; turun saat mata tertutup
 const jarak = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const ear = (p) => (jarak(p[1], p[5]) + jarak(p[2], p[4])) / (2 * jarak(p[0], p[3]));
 function bukaMata(landmarks) {
   const t = landmarks.positions;
   return (ear(t.slice(36, 42)) + ear(t.slice(42, 48))) / 2;
+}
+// Arah hadap kepala: posisi ujung hidung terhadap titik tengah kedua mata, dibagi jarak mata
+function arahKepala(landmarks) {
+  const t = landmarks.positions;
+  const ki = t[39]; const ka = t[42]; const hidung = t[30];
+  return (hidung.x - (ki.x + ka.x) / 2) / jarak(ki, ka);
 }
 
 let aliran = null;
@@ -96,46 +103,84 @@ async function nyalakanKamera(video) {
   await video.play().catch(() => {});
 }
 
-// Status scan: kandidat yang sama harus terlihat beberapa kali dan berkedip sebelum dicatat
+// Status scan: wajah dikenali, lalu bukti orang hidup (berkedip ATAU menoleh sedikit) sebelum dicatat.
+// Ambang kedip dihitung relatif terhadap bukaan mata orang itu sendiri, karena tiap wajah dan kamera HP berbeda.
 let calon = null;
 const terakhir = {};
+const BATAS_MANUAL_MS = 8000;
+// Menoleh: hidung bergeser 15% jarak mata dari posisi awal. Foto yang dimiringkan tidak bisa meniru ini.
+const BATAS_TOLEH = 0.15;
+function tampilLangkah(c) {
+  const el = $('#langkah-scan');
+  if (!c) { el.hidden = true; $('#catat-manual').hidden = true; return; }
+  el.hidden = false;
+  const lolos = c.kedip || c.toleh;
+  const gerak = Math.min(100, (Math.abs(c.arah - c.arahAwal) / BATAS_TOLEH) * 100);
+  el.innerHTML = `<span class="ok">✓ ${c.k.nama}</span>`
+    + `<span class="${lolos ? 'ok' : ''}">${lolos ? `✓ ${c.kedip ? 'Kedipan' : 'Gerak kepala'} terdeteksi` : '○ Tolehkan kepala pelan ke kiri atau ke kanan'}</span>`
+    + `<span class="meter" title="Gerak kepala"><i style="width:${Math.max(4, gerak).toFixed(0)}%"></i></span>`
+    + '<small>gerak kepala</small>';
+  const manual = $('#catat-manual');
+  manual.hidden = lolos || Date.now() - c.mulai < BATAS_MANUAL_MS;
+  manual.textContent = `Catat ${c.k.nama} (saya lihat orangnya langsung)`;
+}
+const tengah = (xs) => { const a = [...xs].sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
 async function putaran() {
   const video = $('#video');
   if (halaman !== 'absen' || !modelSiap || video.readyState < 2) return setTimeout(putaran, 400);
   try {
     const h = await faceapi.detectSingleFace(video, opsiDeteksi()).withFaceLandmarks().withFaceDescriptor();
-    if (!h) { setStatus(pencocok ? 'Arahkan wajah ke kamera' : 'Belum ada wajah terdaftar. Daftarkan di menu Wajah.'); calon = null; $('#bingkai').className = 'bingkai'; }
-    else if (!pencocok) setStatus('Belum ada wajah terdaftar. Daftarkan di menu Wajah.');
+    if (!h) {
+      setStatus(pencocok ? 'Arahkan wajah ke dalam lingkaran' : 'Belum ada wajah terdaftar. Daftarkan di menu Wajah.');
+      if (calon && Date.now() - calon.terlihat > 4000) calon = null;
+      tampilLangkah(calon);
+      $('#bingkai').className = 'bingkai';
+    } else if (!pencocok) setStatus('Belum ada wajah terdaftar. Daftarkan di menu Wajah.');
     else {
       const m = pencocok.findBestMatch(h.descriptor);
-      if (m.label === 'unknown') { setStatus('Wajah tidak dikenal. Coba lebih dekat dan terang.', 'kuning'); calon = null; $('#bingkai').className = 'bingkai kuning'; }
-      else {
+      if (m.label === 'unknown') {
+        setStatus('Wajah terdeteksi tetapi tidak dikenal. Coba lebih dekat dan terang.', 'kuning');
+        calon = null; tampilLangkah(null); $('#bingkai').className = 'bingkai kuning';
+      } else {
         const k = data.karyawan.find((x) => String(x.kode) === m.label) || { kode: m.label, nama: m.label };
         const mata = bukaMata(h.landmarks);
-        if (!calon || calon.kode !== k.kode) calon = { kode: k.kode, mulai: Date.now(), tutup: false, buka: false, kali: 0 };
-        calon.kali += 1;
-        if (mata < 0.21) calon.tutup = true;
-        if (calon.tutup && mata > 0.25) calon.buka = true;
-        const hidup = !atur.kedip || (calon.tutup && calon.buka);
+        const arah = arahKepala(h.landmarks);
+        if (!calon || calon.kode !== k.kode) calon = { kode: k.kode, k, mulai: Date.now(), kali: 0, mataList: [], arahAwal: arah, tutup: false, kedip: false, toleh: false, skor: 0 };
+        const c = calon;
+        c.kali += 1; c.terlihat = Date.now(); c.arah = arah; c.skor = Math.max(c.skor, 1 - m.distance);
+        // Kedip (tambahan): model titik wajah hanya menurunkan bukaan mata sekitar 10% saat terpejam,
+        // jadi dibandingkan dengan nilai tengah bukaan mata orang itu sendiri
+        c.mataList.push(mata); if (c.mataList.length > 15) c.mataList.shift();
+        const biasa = tengah(c.mataList);
+        if (c.mataList.length >= 4 && mata < biasa * 0.92) c.tutup = true;
+        if (c.tutup && mata > biasa * 0.97) c.kedip = true;
+        if (Math.abs(arah - c.arahAwal) > BATAS_TOLEH) c.toleh = true;
+        const hidup = !atur.kedip || c.kedip || c.toleh;
         $('#bingkai').className = 'bingkai hijau';
-        if (Date.now() - (terakhir[k.kode] || 0) < 60_000) setStatus(`${k.nama} sudah tercatat. Silakan orang berikutnya.`, 'hijau');
-        else if (calon.kali >= 2 && hidup) { terakhir[k.kode] = Date.now(); await catatAbsen(k, 1 - m.distance); calon = null; }
-        else setStatus(`${k.nama}? ${atur.kedip ? 'Silakan berkedip.' : 'Tahan sebentar…'}`, 'hijau');
-        if (Date.now() - calon?.mulai > 8000) calon = null;
+        if (Date.now() - (terakhir[k.kode] || 0) < 60_000) { setStatus(`${k.nama} sudah tercatat. Silakan orang berikutnya.`, 'hijau'); tampilLangkah(null); }
+        else if (c.kali >= 2 && hidup) { terakhir[k.kode] = Date.now(); calon = null; tampilLangkah(null); await catatAbsen(k, c.skor); }
+        else { setStatus(atur.kedip ? `Wajah dikenali: ${k.nama}` : `${k.nama}, tahan sebentar…`, 'hijau'); if (atur.kedip) tampilLangkah(c); }
       }
     }
   } catch (e) { setStatus(`Galat kamera: ${e.message}`, 'merah'); }
-  setTimeout(putaran, 250);
+  setTimeout(putaran, 60);
+}
+// Cadangan bila kedip dan toleh tetap tidak terbaca: kepala gudang memastikan orangnya ada di depan HP
+async function catatManual() {
+  const c = calon;
+  if (!c) return;
+  terakhir[c.kode] = Date.now(); calon = null; tampilLangkah(null);
+  await catatAbsen(c.k, c.skor, 'dikonfirmasi kepala gudang');
 }
 function setStatus(t, w = '') { const s = $('#status'); s.textContent = t; s.className = `status ${w}`; }
 
-async function catatAbsen(k, skor) {
+async function catatAbsen(k, skor, cara = '') {
   const tgl = tanggalIni();
   const ada = data.absensi.find((a) => a.tanggal === tgl && String(a.kode) === String(k.kode));
   const jenis = jenisAbsen === 'otomatis' ? (ada?.masuk ? 'pulang' : 'masuk') : jenisAbsen;
   const jam = jamIni();
   const peran = data.peran.find((p) => String(p.id) === String(k.peran_id));
-  const isi = { aksi: 'absen', tanggal: tgl, kode: k.kode, nama: k.nama, jenis, jam, peran_id: k.peran_id || '', peran: peran?.jabatan || '', skor: skor.toFixed(2) };
+  const isi = { aksi: 'absen', tanggal: tgl, kode: k.kode, nama: k.nama, jenis, jam, peran_id: k.peran_id || '', peran: peran?.jabatan || '', skor: cara ? `${skor.toFixed(2)} (${cara})` : skor.toFixed(2) };
   // Catat di HP dulu supaya daftar pekerjaan langsung terisi walau sinyal hilang
   const r = ada || { tanggal: tgl, kode: String(k.kode), nama: k.nama, peran_id: isi.peran_id, peran: isi.peran };
   if (jenis === 'pulang') r.pulang = jam; else if (!r.masuk) r.masuk = jam;
@@ -306,6 +351,7 @@ async function mulai() {
   $('#simpan-peran').addEventListener('click', simpanPeran);
   $('#tambah-ok').addEventListener('click', tambahManual);
   $('#ambil-wajah').addEventListener('click', ambilWajah);
+  $('#catat-manual').addEventListener('click', catatManual);
   $('#hapus-wajah').addEventListener('click', hapusWajah);
   $('#atur-simpan').addEventListener('click', async () => {
     Object.assign(atur, { url: $('#atur-url').value.trim(), pin: $('#atur-pin').value.trim(), ambang: Number($('#atur-ambang').value), kedip: $('#atur-kedip').checked });
