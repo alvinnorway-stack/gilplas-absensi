@@ -1,0 +1,327 @@
+// Absensi wajah Gilplas: berjalan di HP kepala gudang. Pengenalan wajah di HP (face-api), data ke Google Sheet lewat Apps Script.
+import * as faceapi from './lib/face-api.esm.js';
+
+const $ = (s) => document.querySelector(s);
+const simpan = (k, v) => localStorage.setItem(`gilplas.${k}`, JSON.stringify(v));
+const ambil = (k, awal) => { try { return JSON.parse(localStorage.getItem(`gilplas.${k}`)) ?? awal; } catch { return awal; } };
+const dua = (x) => String(x).padStart(2, '0');
+const tanggalIni = () => { const d = new Date(); return `${d.getFullYear()}-${dua(d.getMonth() + 1)}-${dua(d.getDate())}`; };
+const jamIni = () => { const d = new Date(); return `${dua(d.getHours())}:${dua(d.getMinutes())}`; };
+const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const tglPanjang = (t) => { const d = new Date(`${t}T00:00:00`); return `${HARI[d.getDay()]}, ${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`; };
+
+const atur = ambil('atur', { url: '', pin: '', ambang: 0.5, kedip: true });
+let data = ambil('data', { karyawan: [], peran: [], wajah: [], absensi: [] });
+let antrian = ambil('antrian', []);
+let modelSiap = false;
+let jenisAbsen = 'otomatis';
+let kameraDepan = true;
+let halaman = 'absen';
+
+// ---------- Koneksi ke Apps Script ----------
+async function minta(params) {
+  const u = new URL(atur.url);
+  Object.entries({ ...params, pin: atur.pin }).forEach(([k, v]) => u.searchParams.set(k, v));
+  const r = await fetch(u, { redirect: 'follow' });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.galat || 'Gagal');
+  return j;
+}
+async function kirim(isi) {
+  // text/plain supaya tidak perlu preflight CORS ke Apps Script
+  const r = await fetch(atur.url, { method: 'POST', body: JSON.stringify({ ...isi, pin: atur.pin }), redirect: 'follow' });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.galat || 'Gagal');
+  return j;
+}
+async function kirimAntrian() {
+  if (!atur.url || !antrian.length || !navigator.onLine) return tampilSinyal();
+  const sisa = [];
+  for (const x of antrian) {
+    try { await kirim(x); } catch (e) { if (/PIN|Aksi/.test(e.message)) continue; sisa.push(x); }
+  }
+  antrian = sisa; simpan('antrian', antrian); tampilSinyal();
+}
+function tampilSinyal() {
+  const s = $('#sinyal');
+  $('#antrian').textContent = antrian.length;
+  if (!atur.url) { s.textContent = 'belum diatur'; s.className = 'lencana kuning'; return; }
+  if (!navigator.onLine) { s.textContent = `offline · ${antrian.length} antri`; s.className = 'lencana kuning'; return; }
+  s.textContent = antrian.length ? `${antrian.length} belum terkirim` : 'terhubung';
+  s.className = `lencana ${antrian.length ? 'kuning' : 'hijau'}`;
+}
+async function muatData() {
+  const j = await minta({ aksi: 'data', tanggal: tanggalIni() });
+  data = { karyawan: j.karyawan, peran: j.peran, wajah: j.wajah, absensi: j.absensi, dimuat: new Date().toISOString() };
+  simpan('data', data);
+  siapkanPencocok();
+  isiPilihan();
+  $('#ringkas-data').textContent = `${data.karyawan.length} karyawan, ${data.wajah.length} wajah terdaftar, ${data.peran.length} pekerjaan. Dimuat ${new Date(data.dimuat).toLocaleString('id-ID')}.`;
+}
+
+// ---------- Pengenalan wajah ----------
+let pencocok = null;
+function siapkanPencocok() {
+  const label = data.wajah.filter((w) => w.d && w.d.length === 128).map((w) => new faceapi.LabeledFaceDescriptors(String(w.kode), [new Float32Array(w.d)]));
+  pencocok = label.length ? new faceapi.FaceMatcher(label, Number(atur.ambang) || 0.5) : null;
+}
+const opsiDeteksi = () => new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+async function muatModel() {
+  // GPU (webgl) di HP; ?backend=cpu untuk HP yang bermasalah dengan GPU
+  const minta = new URLSearchParams(location.search).get('backend') || 'webgl';
+  const ok = await faceapi.tf.setBackend(minta).catch(() => false);
+  if (!ok) await faceapi.tf.setBackend('cpu');
+  await faceapi.tf.ready();
+  await Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri('./model'),
+    faceapi.nets.faceLandmark68Net.loadFromUri('./model'),
+    faceapi.nets.faceRecognitionNet.loadFromUri('./model'),
+  ]);
+  modelSiap = true;
+}
+// Rasio bukaan mata (EAR) dari 6 titik mata; turun tajam saat berkedip
+const jarak = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const ear = (p) => (jarak(p[1], p[5]) + jarak(p[2], p[4])) / (2 * jarak(p[0], p[3]));
+function bukaMata(landmarks) {
+  const t = landmarks.positions;
+  return (ear(t.slice(36, 42)) + ear(t.slice(42, 48))) / 2;
+}
+
+let aliran = null;
+async function nyalakanKamera(video) {
+  if (aliran) aliran.getTracks().forEach((t) => t.stop());
+  aliran = await navigator.mediaDevices.getUserMedia({ video: { facingMode: kameraDepan ? 'user' : 'environment', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+  video.srcObject = aliran;
+  await video.play().catch(() => {});
+}
+
+// Status scan: kandidat yang sama harus terlihat beberapa kali dan berkedip sebelum dicatat
+let calon = null;
+const terakhir = {};
+async function putaran() {
+  const video = $('#video');
+  if (halaman !== 'absen' || !modelSiap || video.readyState < 2) return setTimeout(putaran, 400);
+  try {
+    const h = await faceapi.detectSingleFace(video, opsiDeteksi()).withFaceLandmarks().withFaceDescriptor();
+    if (!h) { setStatus(pencocok ? 'Arahkan wajah ke kamera' : 'Belum ada wajah terdaftar. Daftarkan di menu Wajah.'); calon = null; $('#bingkai').className = 'bingkai'; }
+    else if (!pencocok) setStatus('Belum ada wajah terdaftar. Daftarkan di menu Wajah.');
+    else {
+      const m = pencocok.findBestMatch(h.descriptor);
+      if (m.label === 'unknown') { setStatus('Wajah tidak dikenal. Coba lebih dekat dan terang.', 'kuning'); calon = null; $('#bingkai').className = 'bingkai kuning'; }
+      else {
+        const k = data.karyawan.find((x) => String(x.kode) === m.label) || { kode: m.label, nama: m.label };
+        const mata = bukaMata(h.landmarks);
+        if (!calon || calon.kode !== k.kode) calon = { kode: k.kode, mulai: Date.now(), tutup: false, buka: false, kali: 0 };
+        calon.kali += 1;
+        if (mata < 0.21) calon.tutup = true;
+        if (calon.tutup && mata > 0.25) calon.buka = true;
+        const hidup = !atur.kedip || (calon.tutup && calon.buka);
+        $('#bingkai').className = 'bingkai hijau';
+        if (Date.now() - (terakhir[k.kode] || 0) < 60_000) setStatus(`${k.nama} sudah tercatat. Silakan orang berikutnya.`, 'hijau');
+        else if (calon.kali >= 2 && hidup) { terakhir[k.kode] = Date.now(); await catatAbsen(k, 1 - m.distance); calon = null; }
+        else setStatus(`${k.nama}? ${atur.kedip ? 'Silakan berkedip.' : 'Tahan sebentar…'}`, 'hijau');
+        if (Date.now() - calon?.mulai > 8000) calon = null;
+      }
+    }
+  } catch (e) { setStatus(`Galat kamera: ${e.message}`, 'merah'); }
+  setTimeout(putaran, 250);
+}
+function setStatus(t, w = '') { const s = $('#status'); s.textContent = t; s.className = `status ${w}`; }
+
+async function catatAbsen(k, skor) {
+  const tgl = tanggalIni();
+  const ada = data.absensi.find((a) => a.tanggal === tgl && String(a.kode) === String(k.kode));
+  const jenis = jenisAbsen === 'otomatis' ? (ada?.masuk ? 'pulang' : 'masuk') : jenisAbsen;
+  const jam = jamIni();
+  const peran = data.peran.find((p) => String(p.id) === String(k.peran_id));
+  const isi = { aksi: 'absen', tanggal: tgl, kode: k.kode, nama: k.nama, jenis, jam, peran_id: k.peran_id || '', peran: peran?.jabatan || '', skor: skor.toFixed(2) };
+  // Catat di HP dulu supaya daftar pekerjaan langsung terisi walau sinyal hilang
+  const r = ada || { tanggal: tgl, kode: String(k.kode), nama: k.nama, peran_id: isi.peran_id, peran: isi.peran };
+  if (jenis === 'pulang') r.pulang = jam; else if (!r.masuk) r.masuk = jam;
+  if (!ada) data.absensi.push(r);
+  simpan('data', data);
+  const hasil = $('#hasil');
+  hasil.hidden = false;
+  hasil.innerHTML = `<strong>${k.nama}</strong><span>${jenis === 'pulang' ? 'Pulang' : 'Masuk'} ${jam}</span>`;
+  hasil.className = `hasil ${jenis}`;
+  if (navigator.vibrate) navigator.vibrate(120);
+  setStatus(`Tercatat: ${k.nama} ${jenis} ${jam}`, 'hijau');
+  setTimeout(() => { hasil.hidden = true; }, 3500);
+  try { await kirim(isi); } catch { antrian.push(isi); simpan('antrian', antrian); }
+  tampilSinyal();
+  if (halaman === 'peran') tampilPeran();
+}
+
+// ---------- Pekerjaan hari ini ----------
+let ubahPeran = {};
+function tampilPeran() {
+  const tgl = $('#tgl-peran').value || tanggalIni();
+  const baris = data.absensi.filter((a) => a.tanggal === tgl).sort((a, b) => String(a.kode).localeCompare(String(b.kode)));
+  const opsi = (pilih) => ['<option value="">— pilih —</option>', ...data.peran.map((p) => `<option value="${p.id}" ${String(p.id) === String(pilih) ? 'selected' : ''}>${esc(p.jabatan)}</option>`)].join('');
+  $('#daftar-peran').innerHTML = baris.length ? baris.map((a) => {
+    const u = ubahPeran[`${tgl}|${a.kode}`] || {};
+    const k = data.karyawan.find((x) => String(x.kode) === String(a.kode));
+    const peranId = u.peran_id ?? a.peran_id ?? k?.peran_id ?? '';
+    return `<div class="kartu-orang" data-kode="${esc(a.kode)}">
+      <div class="nama"><strong>${esc(a.kode)} · ${esc(a.nama || k?.nama || '')}</strong><span class="sub">${esc(k?.jabatan || '')}</span></div>
+      <div class="dua">
+        <div class="isian"><label>Masuk</label><input type="time" data-k="masuk" value="${esc(u.masuk ?? a.masuk ?? '')}"></div>
+        <div class="isian"><label>Pulang</label><input type="time" data-k="pulang" value="${esc(u.pulang ?? a.pulang ?? '')}"></div>
+      </div>
+      <div class="isian"><label>Pekerjaan hari ini</label><select data-k="peran_id" class="${k && String(peranId) !== String(k.peran_id) ? 'beda' : ''}">${opsi(peranId)}</select></div>
+      <div class="isian"><label>Catatan</label><input data-k="catatan" value="${esc(u.catatan ?? a.catatan ?? '')}" placeholder="mis. pindah ke jemur siang"></div>
+    </div>`;
+  }).join('') : `<p class="kosong">Belum ada yang absen pada ${tglPanjang(tgl)}.</p>`;
+  $('#daftar-peran').querySelectorAll('input, select').forEach((el) => el.addEventListener('change', () => {
+    const kode = el.closest('.kartu-orang').dataset.kode;
+    const kunci = `${tgl}|${kode}`;
+    ubahPeran[kunci] = { ...(ubahPeran[kunci] || {}), [el.dataset.k]: el.value };
+    if (el.dataset.k === 'peran_id') {
+      const k = data.karyawan.find((x) => String(x.kode) === kode);
+      el.className = k && el.value !== String(k.peran_id) ? 'beda' : '';
+    }
+  }));
+}
+async function simpanPeran() {
+  const tgl = $('#tgl-peran').value || tanggalIni();
+  const daftar = data.absensi.filter((a) => a.tanggal === tgl).map((a) => {
+    const u = ubahPeran[`${tgl}|${a.kode}`] || {};
+    const k = data.karyawan.find((x) => String(x.kode) === String(a.kode));
+    const peranId = u.peran_id ?? a.peran_id ?? k?.peran_id ?? '';
+    const p = data.peran.find((x) => String(x.id) === String(peranId));
+    return { tanggal: tgl, kode: a.kode, nama: a.nama, peran_id: peranId, peran: p?.jabatan || '', catatan: u.catatan ?? a.catatan ?? '', masuk: u.masuk ?? a.masuk ?? '', pulang: u.pulang ?? a.pulang ?? '' };
+  });
+  const kurang = daftar.filter((x) => !x.peran_id);
+  const pesan = $('#pesan-peran');
+  pesan.hidden = false;
+  if (kurang.length) { pesan.className = 'pesan kuning'; pesan.textContent = `Pilih pekerjaan untuk: ${kurang.map((x) => x.nama).join(', ')}`; return; }
+  for (const x of daftar) Object.assign(data.absensi.find((a) => a.tanggal === tgl && a.kode === x.kode), x);
+  simpan('data', data);
+  const isi = { aksi: 'peran', tanggal: tgl, daftar };
+  try {
+    await kirim(isi);
+    ubahPeran = {};
+    pesan.className = 'pesan hijau'; pesan.textContent = `Tersimpan di Google Sheet: ${daftar.length} orang, ${tglPanjang(tgl)}.`;
+  } catch (e) {
+    antrian.push(isi); simpan('antrian', antrian);
+    pesan.className = 'pesan kuning'; pesan.textContent = `Belum terkirim (${e.message}). Disimpan di HP dan dikirim ulang otomatis.`;
+  }
+  tampilSinyal();
+}
+function tambahManual() {
+  const kode = $('#tambah-kode').value;
+  const k = data.karyawan.find((x) => String(x.kode) === kode);
+  if (!k) return;
+  const tgl = $('#tgl-peran').value || tanggalIni();
+  if (data.absensi.some((a) => a.tanggal === tgl && String(a.kode) === kode)) return alert(`${k.nama} sudah ada di daftar.`);
+  const p = data.peran.find((x) => String(x.id) === String(k.peran_id));
+  data.absensi.push({ tanggal: tgl, kode: String(k.kode), nama: k.nama, masuk: $('#tambah-masuk').value, pulang: $('#tambah-pulang').value, peran_id: k.peran_id || '', peran: p?.jabatan || '', catatan: 'dicatat manual (tidak scan wajah)' });
+  simpan('data', data);
+  tampilPeran();
+}
+
+// ---------- Daftar wajah ----------
+async function ambilWajah() {
+  const kode = $('#wajah-kode').value;
+  const k = data.karyawan.find((x) => String(x.kode) === kode);
+  const st = $('#status-wajah');
+  if (!k) { st.textContent = 'Pilih karyawan dulu'; return; }
+  if (!$('#wajah-setuju').checked) { st.textContent = 'Centang persetujuan karyawan dulu'; return; }
+  if (!modelSiap) { st.textContent = 'Model wajah masih dimuat, tunggu sebentar'; return; }
+  const video = $('#video-wajah');
+  const contoh = [];
+  $('#ambil-wajah').disabled = true;
+  for (let i = 0; i < 25 && contoh.length < 5; i += 1) {
+    st.textContent = `Mengambil wajah ${contoh.length + 1}/5… gerakkan kepala sedikit`;
+    const h = await faceapi.detectSingleFace(video, opsiDeteksi()).withFaceLandmarks().withFaceDescriptor();
+    if (h && h.detection.score > 0.6) contoh.push(h.descriptor);
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  $('#ambil-wajah').disabled = false;
+  if (contoh.length < 5) { st.textContent = 'Wajah kurang jelas. Cari tempat lebih terang lalu ulangi.'; return; }
+  // Rata-rata 5 contoh menjadi satu ciri wajah
+  const d = Array.from({ length: 128 }, (_, i) => Number((contoh.reduce((s, c) => s + c[i], 0) / contoh.length).toFixed(5)));
+  // Cegah satu wajah terdaftar untuk dua orang
+  const mirip = pencocok && pencocok.findBestMatch(new Float32Array(d));
+  if (mirip && mirip.label !== 'unknown' && mirip.label !== kode) {
+    const lain = data.karyawan.find((x) => String(x.kode) === mirip.label);
+    if (!confirm(`Wajah ini mirip dengan ${lain?.nama || mirip.label} yang sudah terdaftar. Tetap simpan untuk ${k.nama}?`)) { st.textContent = 'Dibatalkan'; return; }
+  }
+  try {
+    await kirim({ aksi: 'wajah', kode: k.kode, nama: k.nama, d, setuju: true });
+    data.wajah = data.wajah.filter((w) => String(w.kode) !== kode).concat({ kode: k.kode, nama: k.nama, d });
+    simpan('data', data); siapkanPencocok(); tampilWajah();
+    st.textContent = `Wajah ${k.nama} tersimpan.`;
+  } catch (e) { st.textContent = `Gagal menyimpan: ${e.message}. Pastikan ada sinyal.`; }
+}
+async function hapusWajah() {
+  const kode = $('#wajah-kode').value;
+  const k = data.karyawan.find((x) => String(x.kode) === kode);
+  if (!k || !confirm(`Hapus data wajah ${k.nama}?`)) return;
+  try {
+    await kirim({ aksi: 'hapus_wajah', kode });
+    data.wajah = data.wajah.filter((w) => String(w.kode) !== kode);
+    simpan('data', data); siapkanPencocok(); tampilWajah();
+    $('#status-wajah').textContent = `Data wajah ${k.nama} dihapus.`;
+  } catch (e) { $('#status-wajah').textContent = `Gagal: ${e.message}`; }
+}
+function tampilWajah() {
+  const ada = new Set(data.wajah.map((w) => String(w.kode)));
+  $('#daftar-wajah').innerHTML = data.karyawan.map((k) => `<span class="chip ${ada.has(String(k.kode)) ? 'ok' : ''}">${esc(k.kode)} ${esc(k.nama)}${ada.has(String(k.kode)) ? ' ✓' : ''}</span>`).join(' ') || 'Muat data dulu di Pengaturan.';
+}
+
+// ---------- Umum ----------
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function isiPilihan() {
+  const opsi = data.karyawan.map((k) => `<option value="${esc(k.kode)}">${esc(k.kode)} · ${esc(k.nama)}</option>`).join('');
+  $('#tambah-kode').innerHTML = opsi;
+  $('#wajah-kode').innerHTML = `<option value="">— pilih —</option>${opsi}`;
+  tampilWajah();
+  if (halaman === 'peran') tampilPeran();
+}
+async function pindah(h) {
+  halaman = h;
+  document.querySelectorAll('.hal').forEach((s) => { s.hidden = s.id !== `hal-${h}`; });
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('aktif', b.dataset.hal === h));
+  if (h === 'peran') tampilPeran();
+  try {
+    if (h === 'absen') await nyalakanKamera($('#video'));
+    if (h === 'wajah') await nyalakanKamera($('#video-wajah'));
+    if (h !== 'absen' && h !== 'wajah' && aliran) { aliran.getTracks().forEach((t) => t.stop()); aliran = null; }
+  } catch (e) { setStatus(`Kamera tidak bisa dibuka: ${e.message}. Izinkan akses kamera di browser.`, 'merah'); }
+}
+
+async function mulai() {
+  $('#tanggal').textContent = tglPanjang(tanggalIni());
+  $('#tgl-peran').value = tanggalIni();
+  $('#atur-url').value = atur.url; $('#atur-pin').value = atur.pin; $('#atur-ambang').value = String(atur.ambang); $('#atur-kedip').checked = !!atur.kedip;
+  document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => pindah(b.dataset.hal)));
+  document.querySelectorAll('.pilih-jenis button').forEach((b) => b.addEventListener('click', () => {
+    jenisAbsen = b.dataset.jenis;
+    document.querySelectorAll('.pilih-jenis button').forEach((x) => x.classList.toggle('aktif', x === b));
+  }));
+  $('#ganti-kamera').addEventListener('click', () => { kameraDepan = !kameraDepan; pindah(halaman); });
+  $('#tgl-peran').addEventListener('change', tampilPeran);
+  $('#simpan-peran').addEventListener('click', simpanPeran);
+  $('#tambah-ok').addEventListener('click', tambahManual);
+  $('#ambil-wajah').addEventListener('click', ambilWajah);
+  $('#hapus-wajah').addEventListener('click', hapusWajah);
+  $('#atur-simpan').addEventListener('click', async () => {
+    Object.assign(atur, { url: $('#atur-url').value.trim(), pin: $('#atur-pin').value.trim(), ambang: Number($('#atur-ambang').value), kedip: $('#atur-kedip').checked });
+    simpan('atur', atur);
+    const p = $('#pesan-atur'); p.hidden = false; p.className = 'pesan'; p.textContent = 'Memuat data…';
+    try { await muatData(); p.className = 'pesan hijau'; p.textContent = 'Tersambung. Data karyawan dan wajah sudah dimuat.'; await kirimAntrian(); }
+    catch (e) { p.className = 'pesan merah'; p.textContent = `Gagal: ${e.message}`; }
+  });
+  window.addEventListener('online', kirimAntrian);
+  window.addEventListener('offline', tampilSinyal);
+  setInterval(kirimAntrian, 60_000);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  isiPilihan(); siapkanPencocok(); tampilSinyal();
+  if (!atur.url) { pindah('atur'); } else { pindah('absen'); muatData().catch(() => {}); kirimAntrian(); }
+  setStatus('Memuat model pengenal wajah…');
+  try { await muatModel(); setStatus(pencocok ? 'Arahkan wajah ke kamera' : 'Belum ada wajah terdaftar. Daftarkan di menu Wajah.'); } catch (e) { setStatus(`Model wajah gagal dimuat: ${e.message}`, 'merah'); }
+  putaran();
+}
+mulai();

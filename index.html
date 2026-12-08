@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0F766E">
+  <title>Absensi Gilplas</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="ikon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div><strong>Absensi Gilplas</strong><span id="tanggal" class="sub"></span></div>
+    <span id="sinyal" class="lencana">memuat…</span>
+  </header>
+
+  <main>
+    <!-- Absen: scan wajah -->
+    <section id="hal-absen" class="hal">
+      <div class="pilih-jenis" role="radiogroup" aria-label="Jenis absen">
+        <button type="button" data-jenis="otomatis" class="aktif">Otomatis</button>
+        <button type="button" data-jenis="masuk">Masuk</button>
+        <button type="button" data-jenis="pulang">Pulang</button>
+      </div>
+      <div class="kamera">
+        <video id="video" playsinline muted autoplay></video>
+        <div id="bingkai" class="bingkai"></div>
+      </div>
+      <div id="status" class="status">Menyiapkan kamera…</div>
+      <div id="hasil" class="hasil" hidden></div>
+      <button type="button" id="ganti-kamera" class="tombol-teks">Ganti kamera depan/belakang</button>
+    </section>
+
+    <!-- Peran hari ini -->
+    <section id="hal-peran" class="hal" hidden>
+      <div class="baris-atas">
+        <h2>Pekerjaan hari ini</h2>
+        <input type="date" id="tgl-peran" aria-label="Tanggal">
+      </div>
+      <p class="sub">Atur pekerjaan tiap orang hari ini. Bisa diubah sampai akhir hari, lalu tekan Simpan.</p>
+      <div id="daftar-peran"></div>
+      <details class="tambah">
+        <summary>Tambah orang yang lupa scan</summary>
+        <div class="isian"><label for="tambah-kode">Karyawan</label><select id="tambah-kode"></select></div>
+        <div class="dua">
+          <div class="isian"><label for="tambah-masuk">Masuk</label><input type="time" id="tambah-masuk" value="08:00"></div>
+          <div class="isian"><label for="tambah-pulang">Pulang</label><input type="time" id="tambah-pulang"></div>
+        </div>
+        <button type="button" id="tambah-ok" class="tombol">Tambah (dicatat manual)</button>
+      </details>
+      <button type="button" id="simpan-peran" class="tombol utama penuh">Simpan ke Google Sheet</button>
+      <div id="pesan-peran" class="pesan" hidden></div>
+    </section>
+
+    <!-- Daftar wajah -->
+    <section id="hal-wajah" class="hal" hidden>
+      <h2>Daftarkan wajah karyawan</h2>
+      <div class="isian"><label for="wajah-kode">Karyawan</label><select id="wajah-kode"></select></div>
+      <label class="centang"><input type="checkbox" id="wajah-setuju">
+        <span>Karyawan setuju ciri wajahnya disimpan untuk absensi PT Gilplas Sirkular Sumbar. Yang disimpan hanya angka ciri wajah, bukan foto, dan bisa dihapus bila ia keluar atau meminta.</span></label>
+      <div class="kamera kecil"><video id="video-wajah" playsinline muted autoplay></video></div>
+      <div id="status-wajah" class="status">Pilih karyawan, centang persetujuan, lalu tekan Ambil wajah.</div>
+      <button type="button" id="ambil-wajah" class="tombol utama penuh">Ambil wajah (5 kali)</button>
+      <button type="button" id="hapus-wajah" class="tombol-teks merah">Hapus data wajah karyawan ini</button>
+      <h3>Sudah terdaftar</h3>
+      <div id="daftar-wajah" class="sub"></div>
+    </section>
+
+    <!-- Pengaturan -->
+    <section id="hal-atur" class="hal" hidden>
+      <h2>Pengaturan</h2>
+      <div class="isian"><label for="atur-url">Alamat penghubung (Apps Script)</label><input id="atur-url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></div>
+      <div class="isian"><label for="atur-pin">PIN</label><input id="atur-pin" type="password" autocomplete="off"></div>
+      <div class="isian"><label for="atur-ambang">Ketelitian pengenalan</label>
+        <select id="atur-ambang"><option value="0.45">Ketat (0,45)</option><option value="0.5" selected>Normal (0,50)</option><option value="0.55">Longgar (0,55)</option></select></div>
+      <label class="centang"><input type="checkbox" id="atur-kedip" checked><span>Wajib berkedip saat scan (mencegah absen pakai foto)</span></label>
+      <button type="button" id="atur-simpan" class="tombol utama penuh">Simpan dan muat data</button>
+      <div id="pesan-atur" class="pesan" hidden></div>
+      <p class="sub" id="ringkas-data"></p>
+      <p class="sub">Absen yang gagal terkirim karena sinyal disimpan di HP dan dikirim ulang otomatis. Antrian: <span id="antrian">0</span></p>
+    </section>
+  </main>
+
+  <nav>
+    <button type="button" data-hal="absen" class="aktif">Absen</button>
+    <button type="button" data-hal="peran">Pekerjaan</button>
+    <button type="button" data-hal="wajah">Wajah</button>
+    <button type="button" data-hal="atur">Pengaturan</button>
+  </nav>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
