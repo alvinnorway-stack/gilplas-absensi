@@ -106,3 +106,4 @@ textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #D6
 .lapor .rinci details { padding: 2px 0; }
 .lapor .rinci summary { cursor: pointer; color: var(--teks, inherit); }
 .lapor .rinci ol { margin: 4px 0 6px; padding-left: 22px; color: var(--abu); }
+.ket-stok { font-size: 13px; color: var(--abu); margin: -4px 0 8px; min-height: 1em; }

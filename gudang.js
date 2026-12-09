@@ -17,15 +17,15 @@ const kg = (n) => `${Number(n).toLocaleString('id-ID', { maximumFractionDigits: 
 const angka = (t) => Number(String(t ?? '').trim().replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
 const bulat = (x) => Math.round(x * 100) / 100;
 const idBaru = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-const NAMA = { g: 'selesai giling', k: 'selesai jemur' };
-const JENIS = { g: 'giling', k: 'kering' };
+const NAMA = { g: 'selesai giling', k: 'selesai jemur', m: 'recheck muat' };
+const JENIS = { g: 'giling', k: 'kering', m: 'muat' };
 
 const atur = ambil('atur', { url: '', pin: '' });
 let master = ambil('gudang_master', null);
 let lapor = ambil('gudang_lapor', []); // dari Google Sheet
 let antri = ambil('gudang_antri', []); // belum terkirim: { id, jenis, tanggal, isi }
 const asumsi = ambil('gudang_asumsi', { g: {}, k: {} }); // asumsi berat per karung terakhir per bahan
-const daftar = { g: [], k: [] }; // baris yang sudah ditambah, belum dikirim
+const daftar = { g: [], k: [], m: [] }; // baris yang sudah ditambah, belum dikirim
 
 async function minta(params) {
   const u = new URL(atur.url);
@@ -78,7 +78,7 @@ const daftarBahan = () => master?.jenis?.bahan || master?.jenis?.hasil || [];
 const namaBahan = (id) => daftarBahan().find((x) => String(x.id) === String(id))?.nama || '?';
 
 function isiPilihan() {
-  for (const k of ['g', 'k']) {
+  for (const k of ['g', 'k', 'm']) {
     const el = $(`#${k}-bahan`);
     if (!master) { el.innerHTML = '<option value="">Belum ada data. Minta admin menekan "Kirim ke HP gudang" di laptop.</option>'; continue; }
     const pilih = el.value;
@@ -114,7 +114,32 @@ function bacaTimbang() {
 }
 function kosongkanTimbang() { $('#k-timbang').innerHTML = ''; barisTimbang(); }
 
+// ---------- Muat truk ----------
+const stokKering = (id) => (master?.kering || []).find((x) => String(x.jenis_id) === String(id));
+const rataKarung = (id) => { const s = stokKering(id); return s && s.karung > 0 ? s.kg / s.karung : 0; };
+function infoStok() {
+  const id = $('#m-bahan').value; const s = stokKering(id);
+  const dimuat = daftar.m.filter((b) => String(b.jenis_id) === id).reduce((t, b) => t + b.karung, 0);
+  $('#m-stok').textContent = !id ? '' : s ? `Stok kering tercatat: ${s.karung.toLocaleString('id-ID')} karung (${kg(s.kg)})${dimuat ? `, sudah di daftar ${dimuat}` : ''}` : 'Belum ada data kering untuk bahan ini';
+}
+function tambahMuat() {
+  const id = $('#m-bahan').value; const n = angka($('#m-jumlah').value);
+  if (!id) { pesan('Pilih nama bahan', 'kuning'); return false; }
+  if (!(n > 0 && Number.isInteger(n))) { pesan('Jumlah karung harus bilangan bulat', 'kuning'); return false; }
+  if (daftar.m.some((b) => String(b.jenis_id) === id)) { pesan(`${namaBahan(id)} sudah ada di daftar. Hapus dulu barisnya bila ingin mengubah.`, 'kuning'); return false; }
+  const s = stokKering(id);
+  daftar.m.push({ jenis_id: Number(id), nama: namaBahan(id), karung: n, kg: bulat(rataKarung(id) * n), lebih: s ? n > s.karung : true });
+  $('#m-bahan').value = ''; $('#m-jumlah').value = ''; infoStok(); hitungTotal('m'); tampilTabel('m');
+  $('#pesan-lapor').hidden = true;
+  return true;
+}
+
 function hitungTotal(k) {
+  if (k === 'm') {
+    const n = angka($('#m-jumlah').value); const id = $('#m-bahan').value;
+    $('#m-total').textContent = id && n > 0 ? `Perkiraan berat: ${kg(bulat(rataKarung(id) * n))}` : 'Perkiraan berat: –';
+    return;
+  }
   if (k === 'k') {
     const t = bacaTimbang().filter((x) => x.kg > 0 && x.karung > 0);
     const n = t.reduce((s, x) => s + x.karung, 0); const b = bulat(t.reduce((s, x) => s + x.kg, 0));
@@ -147,6 +172,7 @@ function tambahKering() {
 }
 function tambah(k) {
   if (k === 'k') return tambahKering();
+  if (k === 'm') return tambahMuat();
   const id = $(`#${k}-bahan`).value;
   const per = angka($(`#${k}-perkarung`).value);
   const n = angka($(`#${k}-jumlah`).value);
@@ -170,6 +196,17 @@ function tampilTabel(k) {
   const el = $(`#${k}-tabel`);
   if (!xs.length) { el.innerHTML = ''; return; }
   const tot = xs.reduce((s, b) => ({ karung: s.karung + b.karung, kg: s.kg + b.kg }), { karung: 0, kg: 0 });
+  if (k === 'm') {
+    el.innerHTML = `<table class="tabel-hasil">
+      <thead><tr><th>Bahan</th><th class="kanan">Karung</th><th class="kanan">Perkiraan berat</th><th></th></tr></thead>
+      <tbody>${xs.map((b, i) => `<tr><td>${esc(b.nama)}${b.lebih ? '<div class="sub">melebihi stok kering tercatat</div>' : ''}</td>
+        <td class="kanan">${b.karung.toLocaleString('id-ID')}</td><td class="kanan">${kg(b.kg)}</td>
+        <td class="kanan"><button type="button" class="tombol-teks" data-hapus-baris="${i}" aria-label="Hapus ${esc(b.nama)}">✕</button></td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>${xs.length} bahan</td><td class="kanan">${tot.karung.toLocaleString('id-ID')}</td><td class="kanan">${kg(bulat(tot.kg))}</td><td></td></tr></tfoot>
+    </table>`;
+    el.querySelectorAll('[data-hapus-baris]').forEach((b) => b.addEventListener('click', () => { xs.splice(Number(b.dataset.hapusBaris), 1); tampilTabel(k); infoStok(); }));
+    return;
+  }
   el.innerHTML = `<table class="tabel-hasil">
     <thead><tr><th>Bahan</th><th class="kanan">Karung</th><th class="kanan">kg/krg</th><th class="kanan">Total</th><th></th></tr></thead>
     <tbody>${xs.map((b, i) => `<tr>
@@ -191,14 +228,18 @@ function pesan(t, w = '') { const p = $('#pesan-lapor'); p.hidden = false; p.tex
 async function kirimLaporan(e, k) {
   e.preventDefault();
   // Isian yang sudah terisi lengkap tapi belum ditambah ikut dimasukkan
-  const belumDitambah = k === 'k' ? $('#k-bahan').value && bacaTimbang().length : $(`#${k}-bahan`).value && $(`#${k}-perkarung`).value && $(`#${k}-jumlah`).value;
+  const belumDitambah = k === 'k' ? $('#k-bahan').value && bacaTimbang().length : k === 'm' ? $('#m-bahan').value && $('#m-jumlah').value : $(`#${k}-bahan`).value && $(`#${k}-perkarung`).value && $(`#${k}-jumlah`).value;
   if (belumDitambah && !tambah(k)) return;
   if (!daftar[k].length) { pesan('Tambahkan minimal satu bahan ke daftar', 'kuning'); return; }
   const tanggal = $(`#${k}-tanggal`).value;
   if (!tanggal) { pesan('Isi tanggal', 'kuning'); return; }
-  const l = { id: idBaru(), jenis: JENIS[k], tanggal, isi: { versi: 2, baris: daftar[k].slice() } };
+  const isi = k === 'm'
+    ? { versi: 2, baris: daftar.m.map((b) => ({ jenis_id: b.jenis_id, nama: b.nama, karung: b.karung, kg: b.kg })), catatan: $('#m-catatan').value.trim() || null }
+    : { versi: 2, baris: daftar[k].slice() };
+  const l = { id: idBaru(), jenis: JENIS[k], tanggal, isi };
   antri.push(l); simpan('gudang_antri', antri);
   daftar[k] = []; tampilTabel(k);
+  if (k === 'm') { $('#m-catatan').value = ''; infoStok(); }
   await kirimAntri();
   pesan(antri.some((x) => x.id === l.id) ? 'Tersimpan di HP, akan terkirim otomatis saat ada sinyal.' : `Laporan ${NAMA[k]} terkirim. Admin akan menyetujui di laptop.`, antri.length ? 'kuning' : 'hijau');
   tampilRiwayat();
@@ -207,7 +248,11 @@ async function kirimLaporan(e, k) {
 // ---------- Riwayat ----------
 function uraian(l) {
   const x = l.isi || {};
-  const judul = l.jenis === 'giling' ? 'Selesai giling (basah)' : l.jenis === 'kering' ? 'Selesai jemur (kering)' : 'Mulai jemur';
+  const judul = l.jenis === 'giling' ? 'Selesai giling (basah)' : l.jenis === 'kering' ? 'Selesai jemur (kering)' : l.jenis === 'muat' ? 'Muat truk' : 'Mulai jemur';
+  if (l.jenis === 'muat' && x.baris) {
+    const n = x.baris.reduce((s, b) => s + b.karung, 0);
+    return `<strong>${judul}</strong> · ${n.toLocaleString('id-ID')} karung<div class="rinci">${x.baris.map((b) => `<div>${esc(b.nama || namaBahan(b.jenis_id))}: ${b.karung} krg${b.kg ? ` (± ${kg(b.kg)})` : ''}</div>`).join('')}${x.catatan ? `<div class="sub">Tertinggal: ${esc(x.catatan)}</div>` : ''}</div>`;
+  }
   if (x.baris) {
     const tot = bulat(x.baris.reduce((s, b) => s + b.kg, 0));
     return `<strong>${judul}</strong> · ${kg(tot)}<div class="rinci">${x.baris.map((b) => (b.timbang
@@ -244,7 +289,7 @@ async function hapus(id) {
 
 function pilihLapor(jenis) {
   document.querySelectorAll('#pilih-lapor button').forEach((b) => b.classList.toggle('aktif', b.dataset.jenis === jenis));
-  $('#f-g').hidden = jenis !== 'giling'; $('#f-k').hidden = jenis !== 'kering';
+  $('#f-g').hidden = jenis !== 'giling'; $('#f-k').hidden = jenis !== 'kering'; $('#f-m').hidden = jenis !== 'muat';
   $('#pesan-lapor').hidden = true;
 }
 function pindah(hal) {
@@ -254,12 +299,17 @@ function pindah(hal) {
 }
 
 function mulai() {
-  ['#g-tanggal', '#k-tanggal'].forEach((s) => { $(s).value = hariIni(); $(s).max = hariIni(); });
+  ['#g-tanggal', '#k-tanggal', '#m-tanggal'].forEach((s) => { $(s).value = hariIni(); $(s).max = hariIni(); });
   $('#atur-url').value = atur.url || ''; $('#atur-pin').value = atur.pin || '';
   document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => { pindah(b.dataset.hal); if (b.dataset.hal !== 'atur') muat(); }));
   document.querySelectorAll('#pilih-lapor button').forEach((b) => b.addEventListener('click', () => pilihLapor(b.dataset.jenis)));
   kosongkanTimbang();
   $('#k-tambah-timbang').addEventListener('click', tambahTimbang);
+  $('#m-bahan').addEventListener('change', () => { infoStok(); hitungTotal('m'); });
+  $('#m-jumlah').addEventListener('input', () => hitungTotal('m'));
+  $('#m-jumlah').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tambah('m'); } });
+  $('[data-tambah=m]').addEventListener('click', () => tambah('m'));
+  $('#f-m').addEventListener('submit', (e) => kirimLaporan(e, 'm'));
   for (const k of ['g', 'k']) {
     $(`#${k}-bahan`).addEventListener('change', () => { if (k === 'k') return; const a = asumsi[k][$(`#${k}-bahan`).value]; if (a && !$(`#${k}-perkarung`).value) $(`#${k}-perkarung`).value = String(a).replace('.', ','); hitungTotal(k); });
     if (k === 'g') {
@@ -279,7 +329,7 @@ function mulai() {
   });
   window.addEventListener('online', () => { kirimAntri().then(tampilRiwayat); });
   window.addEventListener('offline', tampilSinyal);
-  window.addEventListener('beforeunload', (e) => { if (daftar.g.length || daftar.k.length || bacaTimbang().length) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => { if (daftar.g.length || daftar.k.length || daftar.m.length || bacaTimbang().length) e.preventDefault(); });
   isiPilihan(); tampilRiwayat(); tampilSinyal();
   if (atur.url) muat(); else pindah('atur');
 }

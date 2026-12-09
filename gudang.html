@@ -17,9 +17,10 @@
 
   <main>
     <section id="hal-lapor" class="hal">
-      <div class="pilih-jenis dua-pilihan" id="pilih-lapor">
+      <div class="pilih-jenis" id="pilih-lapor">
         <button type="button" data-jenis="giling" class="aktif">Selesai giling (basah)</button>
         <button type="button" data-jenis="kering">Selesai jemur (kering)</button>
+        <button type="button" data-jenis="muat">Muat truk</button>
       </div>
 
       <form id="f-g" class="form-lapor">
@@ -50,6 +51,20 @@
         </div>
         <div id="k-tabel"></div>
         <button class="tombol utama penuh">Kirim laporan selesai jemur</button>
+      </form>
+      <form id="f-m" class="form-lapor" hidden>
+        <div class="isian"><label for="m-tanggal">Tanggal muat</label><input id="m-tanggal" type="date" required></div>
+        <p class="sub">Recheck jumlah karung barang jadi (kering) yang termuat ke truk. Berat dihitung dari data timbangan selesai jemur.</p>
+        <div class="kotak-isi">
+          <div class="isian"><label for="m-bahan">Nama bahan</label><select id="m-bahan"></select></div>
+          <div class="ket-stok" id="m-stok"></div>
+          <div class="isian"><label for="m-jumlah">Jumlah karung dimuat</label><input id="m-jumlah" type="text" inputmode="numeric" autocomplete="off"></div>
+          <div class="total-isi" id="m-total">Perkiraan berat: –</div>
+          <button type="button" class="tombol penuh" data-tambah="m">+ Tambah ke daftar</button>
+        </div>
+        <div id="m-tabel"></div>
+        <div class="isian"><label for="m-catatan">Catatan barang tertinggal (tidak muat)</label><textarea id="m-catatan" rows="2" placeholder="mis. gls 1 sisa 2 karung tidak muat"></textarea></div>
+        <button class="tombol utama penuh">Kirim recheck muat</button>
       </form>
       <div id="pesan-lapor" class="status" hidden></div>
 
