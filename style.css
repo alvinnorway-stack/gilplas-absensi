@@ -76,3 +76,9 @@ textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #D6
 .daftar-karung .total { width: 100%; font-weight: 600; margin-top: 2px; }
 .lapor .ket { color: #5E5E58; font-size: 13px; }
 .form-lapor[hidden] { display: none; }
+.pilih-jenis.dua-pilihan { grid-template-columns: 1fr 1fr; }
+.baris-karung { display: grid; grid-template-columns: 28px 1fr 36px; gap: 8px; align-items: center; width: 100%; }
+.baris-karung .no { color: var(--abu); font-size: 13px; text-align: right; }
+.baris-karung .tombol-teks { font-size: 18px; padding: 6px; }
+.daftar-karung { flex-direction: column; flex-wrap: nowrap; }
+.judul-hari { margin: 22px 0 6px; }
