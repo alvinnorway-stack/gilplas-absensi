@@ -92,7 +92,7 @@ function isiPilihan() {
 function barisTimbang(kgV = '', karungV = '') {
   const d = document.createElement('div');
   d.className = 'baris-timbang';
-  d.innerHTML = `<input type="text" inputmode="decimal" autocomplete="off" class="t-kg" aria-label="Total berat timbang (kg)" placeholder="mis. 162,5">
+  d.innerHTML = `<input type="text" inputmode="decimal" autocomplete="off" class="t-kg" aria-label="Berat timbang (kg)" placeholder="mis. 162,5">
     <input type="text" inputmode="numeric" autocomplete="off" class="t-karung" aria-label="Jumlah karung" placeholder="mis. 4">
     <button type="button" class="hapus-timbang" aria-label="Hapus baris timbang">✕</button>`;
   d.querySelector('.t-kg').value = kgV; d.querySelector('.t-karung').value = karungV;
@@ -118,7 +118,7 @@ function hitungTotal(k) {
   if (k === 'k') {
     const t = bacaTimbang().filter((x) => x.kg > 0 && x.karung > 0);
     const n = t.reduce((s, x) => s + x.karung, 0); const b = bulat(t.reduce((s, x) => s + x.kg, 0));
-    $('#k-total').textContent = t.length ? `Total: ${n.toLocaleString('id-ID')} karung · ${kg(b)} (${t.length}× timbang)` : 'Total: –';
+    $('#k-total').textContent = t.length ? `Total berat: ${kg(b)} · Total karung: ${n.toLocaleString('id-ID')} (${t.length}× timbang)` : 'Total berat: – · Total karung: –';
     return;
   }
   const per = angka($(`#${k}-perkarung`).value);
@@ -129,9 +129,9 @@ function tambahKering() {
   const id = $('#k-bahan').value;
   if (!id) { pesan('Pilih nama bahan', 'kuning'); return false; }
   const t = bacaTimbang();
-  if (!t.length) { pesan('Isi minimal satu baris timbang (total berat dan jumlah karung)', 'kuning'); return false; }
+  if (!t.length) { pesan('Isi minimal satu baris timbang (berat dan jumlah karung)', 'kuning'); return false; }
   for (const [i, x] of t.entries()) {
-    if (!(x.kg > 0)) { pesan(`Baris timbang ${i + 1}: isi total berat`, 'kuning'); return false; }
+    if (!(x.kg > 0)) { pesan(`Baris timbang ${i + 1}: isi berat`, 'kuning'); return false; }
     if (!(x.karung > 0 && Number.isInteger(x.karung))) { pesan(`Baris timbang ${i + 1}: jumlah karung harus bilangan bulat`, 'kuning'); return false; }
     if (x.kg / x.karung > 200) { pesan(`Baris timbang ${i + 1}: ${kg(x.kg)} untuk ${x.karung} karung terlalu berat (lebih dari 200 kg per karung)`, 'kuning'); return false; }
   }
