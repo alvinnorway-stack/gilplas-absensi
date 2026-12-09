@@ -22,30 +22,34 @@
         <button type="button" data-jenis="kering">Selesai jemur (kering)</button>
       </div>
 
-      <form id="f-giling" class="form-lapor">
-        <div class="isian"><label for="g-tanggal">Tanggal giling</label><input id="g-tanggal" type="date" required></div>
-        <div class="isian"><label for="g-masuk">Bahan sortir yang digiling</label><select id="g-masuk" required></select></div>
-        <div class="isian"><label for="g-kg">Berat bahan masuk (kg)</label><input id="g-kg" type="text" inputmode="decimal" autocomplete="off" required placeholder="jumlah berat karung sortir"></div>
-        <div class="isian"><label for="g-hasil">Hasil giling</label><select id="g-hasil" required></select></div>
-        <div class="isian"><label>Berat tiap karung basah (kg)</label>
-          <div id="g-daftar" class="daftar-karung"></div>
-          <button type="button" class="tombol" data-tambah="g">+ Tambah karung</button>
+      <form id="f-g" class="form-lapor">
+        <div class="isian"><label for="g-tanggal">Tanggal selesai giling</label><input id="g-tanggal" type="date" required></div>
+        <div class="kotak-isi">
+          <div class="isian"><label for="g-bahan">Nama bahan</label><select id="g-bahan"></select></div>
+          <div class="dua">
+            <div class="isian"><label for="g-perkarung">Asumsi berat per karung (kg)</label><input id="g-perkarung" type="text" inputmode="decimal" autocomplete="off"></div>
+            <div class="isian"><label for="g-jumlah">Jumlah karung</label><input id="g-jumlah" type="text" inputmode="numeric" autocomplete="off"></div>
+          </div>
+          
+          <div class="total-isi" id="g-total">Total: –</div>
+          <button type="button" class="tombol penuh" data-tambah="g">+ Tambah ke daftar</button>
         </div>
-        <div class="isian"><label for="g-catatan">Catatan (boleh kosong)</label><input id="g-catatan"></div>
+        <div id="g-tabel"></div>
         <button class="tombol utama penuh">Kirim laporan selesai giling</button>
       </form>
-
-      <form id="f-kering" class="form-lapor" hidden>
-        <div class="isian"><label for="k-giling">Hasil giling yang sudah kering</label><select id="k-giling" required></select></div>
-        <div class="isian"><label for="k-basah">Berat basah yang dijemur (kg)</label><input id="k-basah" type="text" inputmode="decimal" autocomplete="off" required><span class="sub">Terisi sisa basah hasil giling ini. Ubah bila hanya sebagian yang dijemur.</span></div>
-        <div class="dua">
-          <div class="isian"><label for="k-mulai">Mulai dijemur</label><input id="k-mulai" type="date" required></div>
-          <div class="isian"><label for="k-tanggal">Selesai jemur</label><input id="k-tanggal" type="date" required></div>
+      <form id="f-k" class="form-lapor" hidden>
+        <div class="isian"><label for="k-tanggal">Tanggal selesai jemur</label><input id="k-tanggal" type="date" required></div>
+        <div class="kotak-isi">
+          <div class="isian"><label for="k-bahan">Nama bahan</label><select id="k-bahan"></select></div>
+          <div class="dua">
+            <div class="isian"><label for="k-perkarung">Asumsi berat per karung (kg)</label><input id="k-perkarung" type="text" inputmode="decimal" autocomplete="off"></div>
+            <div class="isian"><label for="k-jumlah">Jumlah karung</label><input id="k-jumlah" type="text" inputmode="numeric" autocomplete="off"></div>
+          </div>
+          <label class="centang"><input type="checkbox" id="k-habis"> Basah bahan ini sudah habis dijemur</label>
+          <div class="total-isi" id="k-total">Total: –</div>
+          <button type="button" class="tombol penuh" data-tambah="k">+ Tambah ke daftar</button>
         </div>
-        <div class="isian"><label>Berat tiap karung kering (kg)</label>
-          <div id="k-daftar" class="daftar-karung"></div>
-          <button type="button" class="tombol" data-tambah="k">+ Tambah karung</button>
-        </div>
+        <div id="k-tabel"></div>
         <button class="tombol utama penuh">Kirim laporan selesai jemur</button>
       </form>
       <div id="pesan-lapor" class="status" hidden></div>

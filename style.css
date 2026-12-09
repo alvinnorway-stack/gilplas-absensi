@@ -82,3 +82,14 @@ textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #D6
 .baris-karung .tombol-teks { font-size: 18px; padding: 6px; }
 .daftar-karung { flex-direction: column; flex-wrap: nowrap; }
 .judul-hari { margin: 22px 0 6px; }
+.kotak-isi { border: 1px solid var(--garis); border-radius: 12px; padding: 4px 12px 12px; background: #fff; }
+.total-isi { font-weight: 600; margin: 6px 0 10px; }
+.tabel-hasil { width: 100%; border-collapse: collapse; font-size: 14px; background: #fff; border-radius: 12px; overflow: hidden; }
+.tabel-hasil th, .tabel-hasil td { padding: 8px 6px; border-bottom: 1px solid var(--garis); text-align: left; }
+.tabel-hasil th { font-size: 12px; color: var(--abu); font-weight: 500; }
+.tabel-hasil .kanan { text-align: right; }
+.tabel-hasil tfoot td { font-weight: 600; border-bottom: none; }
+.tabel-hasil .sub { font-size: 12px; }
+.lapor .rinci { margin-top: 4px; font-size: 13px; line-height: 1.5; }
+.form-lapor .centang { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; font-size: 15px; }
+.form-lapor .centang input { width: 22px; height: 22px; flex: none; margin: 0; }
