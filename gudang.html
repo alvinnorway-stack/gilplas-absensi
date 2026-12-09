@@ -41,13 +41,12 @@
         <div class="isian"><label for="k-tanggal">Tanggal selesai jemur</label><input id="k-tanggal" type="date" required></div>
         <div class="kotak-isi">
           <div class="isian"><label for="k-bahan">Nama bahan</label><select id="k-bahan"></select></div>
-          <div class="dua">
-            <div class="isian"><label for="k-perkarung">Asumsi berat per karung (kg)</label><input id="k-perkarung" type="text" inputmode="decimal" autocomplete="off"></div>
-            <div class="isian"><label for="k-jumlah">Jumlah karung</label><input id="k-jumlah" type="text" inputmode="numeric" autocomplete="off"></div>
-          </div>
+          <div class="judul-timbang"><span>Total berat (kg)</span><span>Jumlah karung</span><span></span></div>
+          <div id="k-timbang"></div>
+          <button type="button" class="tombol penuh tipis" id="k-tambah-timbang">+ Tambah baris timbang</button>
           <label class="centang"><input type="checkbox" id="k-habis"> Basah bahan ini sudah habis dijemur</label>
           <div class="total-isi" id="k-total">Total: –</div>
-          <button type="button" class="tombol penuh" data-tambah="k">+ Tambah ke daftar</button>
+          <button type="button" class="tombol penuh" data-tambah="k">Simpan &amp; tambahkan</button>
         </div>
         <div id="k-tabel"></div>
         <button class="tombol utama penuh">Kirim laporan selesai jemur</button>

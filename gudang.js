@@ -1,6 +1,9 @@
 // Gudang Gilplas: HP kepala gudang. Dua laporan harian:
 //   Selesai giling (basah) dan Selesai jemur (kering).
-// Tiap laporan berisi beberapa baris bahan: nama bahan, asumsi berat per karung, jumlah karung (total = asumsi x jumlah).
+// Tiap laporan berisi beberapa baris bahan.
+//   Giling: nama bahan, asumsi berat per karung, jumlah karung (total = asumsi x jumlah).
+//   Jemur: nama bahan dan beberapa baris timbang (berat + jumlah karung per penimbangan, mis. per 4 karung),
+//          karena timbangan tidak muat semua karung sekaligus. Total karung dan berat dijumlah otomatis.
 // Laporan dikirim ke Google Sheet lewat Apps Script; laptop SI menariknya sebagai draf yang disetujui admin.
 // Laporan yang belum terkirim disimpan di HP dan dikirim ulang saat ada sinyal.
 const $ = (s) => document.querySelector(s);
@@ -85,12 +88,65 @@ function isiPilihan() {
 }
 
 // ---------- Isian per bahan ----------
+// ---------- Timbang bertahap (selesai jemur) ----------
+function barisTimbang(kgV = '', karungV = '') {
+  const d = document.createElement('div');
+  d.className = 'baris-timbang';
+  d.innerHTML = `<input type="text" inputmode="decimal" autocomplete="off" class="t-kg" aria-label="Total berat timbang (kg)" placeholder="mis. 162,5">
+    <input type="text" inputmode="numeric" autocomplete="off" class="t-karung" aria-label="Jumlah karung" placeholder="mis. 4">
+    <button type="button" class="hapus-timbang" aria-label="Hapus baris timbang">✕</button>`;
+  d.querySelector('.t-kg').value = kgV; d.querySelector('.t-karung').value = karungV;
+  d.querySelectorAll('input').forEach((i) => i.addEventListener('input', () => hitungTotal('k')));
+  d.querySelector('.t-karung').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tambahTimbang(); } });
+  d.querySelector('.hapus-timbang').addEventListener('click', () => {
+    if ($('#k-timbang').children.length > 1) d.remove(); else { d.querySelectorAll('input').forEach((i) => { i.value = ''; }); }
+    hitungTotal('k');
+  });
+  $('#k-timbang').appendChild(d);
+  return d;
+}
+function tambahTimbang() { barisTimbang().querySelector('.t-kg').focus(); }
+function bacaTimbang() {
+  return [...document.querySelectorAll('#k-timbang .baris-timbang')]
+    .map((d) => ({ kgT: d.querySelector('.t-kg').value.trim(), karungT: d.querySelector('.t-karung').value.trim() }))
+    .filter((x) => x.kgT || x.karungT)
+    .map((x) => ({ kg: angka(x.kgT), karung: angka(x.karungT) }));
+}
+function kosongkanTimbang() { $('#k-timbang').innerHTML = ''; barisTimbang(); }
+
 function hitungTotal(k) {
+  if (k === 'k') {
+    const t = bacaTimbang().filter((x) => x.kg > 0 && x.karung > 0);
+    const n = t.reduce((s, x) => s + x.karung, 0); const b = bulat(t.reduce((s, x) => s + x.kg, 0));
+    $('#k-total').textContent = t.length ? `Total: ${n.toLocaleString('id-ID')} karung · ${kg(b)} (${t.length}× timbang)` : 'Total: –';
+    return;
+  }
   const per = angka($(`#${k}-perkarung`).value);
   const n = angka($(`#${k}-jumlah`).value);
   $(`#${k}-total`).textContent = per > 0 && n > 0 ? `Total: ${n.toLocaleString('id-ID')} karung × ${kg(per)} = ${kg(bulat(per * n))}` : 'Total: –';
 }
+function tambahKering() {
+  const id = $('#k-bahan').value;
+  if (!id) { pesan('Pilih nama bahan', 'kuning'); return false; }
+  const t = bacaTimbang();
+  if (!t.length) { pesan('Isi minimal satu baris timbang (total berat dan jumlah karung)', 'kuning'); return false; }
+  for (const [i, x] of t.entries()) {
+    if (!(x.kg > 0)) { pesan(`Baris timbang ${i + 1}: isi total berat`, 'kuning'); return false; }
+    if (!(x.karung > 0 && Number.isInteger(x.karung))) { pesan(`Baris timbang ${i + 1}: jumlah karung harus bilangan bulat`, 'kuning'); return false; }
+    if (x.kg / x.karung > 200) { pesan(`Baris timbang ${i + 1}: ${kg(x.kg)} untuk ${x.karung} karung terlalu berat (lebih dari 200 kg per karung)`, 'kuning'); return false; }
+  }
+  if (daftar.k.some((b) => String(b.jenis_id) === id)) { pesan(`${namaBahan(id)} sudah ada di daftar. Hapus dulu barisnya bila ingin mengubah.`, 'kuning'); return false; }
+  const timbang = t.map((x) => ({ kg: bulat(x.kg), karung: x.karung }));
+  const karung = timbang.reduce((s, x) => s + x.karung, 0);
+  const berat = bulat(timbang.reduce((s, x) => s + x.kg, 0));
+  daftar.k.push({ jenis_id: Number(id), nama: namaBahan(id), karung, kg: berat, kg_karung: bulat(berat / karung), timbang, habis: $('#k-habis').checked });
+  $('#k-bahan').value = ''; $('#k-habis').checked = false; kosongkanTimbang();
+  hitungTotal('k'); tampilTabel('k');
+  $('#pesan-lapor').hidden = true;
+  return true;
+}
 function tambah(k) {
+  if (k === 'k') return tambahKering();
   const id = $(`#${k}-bahan`).value;
   const per = angka($(`#${k}-perkarung`).value);
   const n = angka($(`#${k}-jumlah`).value);
@@ -117,21 +173,26 @@ function tampilTabel(k) {
   el.innerHTML = `<table class="tabel-hasil">
     <thead><tr><th>Bahan</th><th class="kanan">Karung</th><th class="kanan">kg/krg</th><th class="kanan">Total</th><th></th></tr></thead>
     <tbody>${xs.map((b, i) => `<tr>
-      <td>${esc(b.nama)}${b.habis ? '<div class="sub">basah habis dijemur</div>' : ''}</td>
+      <td>${esc(b.nama)}${b.habis ? '<div class="sub">basah habis dijemur</div>' : ''}${b.timbang ? `<div><button type="button" class="tombol-teks detail" data-detail="${i}">Detail ${b.timbang.length}× timbang</button></div>` : ''}</td>
       <td class="kanan">${b.karung.toLocaleString('id-ID')}</td><td class="kanan">${b.kg_karung.toLocaleString('id-ID')}</td>
       <td class="kanan"><strong>${kg(b.kg)}</strong></td>
-      <td class="kanan"><button type="button" class="tombol-teks" data-hapus-baris="${i}" aria-label="Hapus ${esc(b.nama)}">✕</button></td></tr>`).join('')}</tbody>
+      <td class="kanan"><button type="button" class="tombol-teks" data-hapus-baris="${i}" aria-label="Hapus ${esc(b.nama)}">✕</button></td></tr>
+      ${b.timbang ? `<tr class="rinci-timbang" data-rinci="${i}" hidden><td colspan="5">${rinciTimbang(b.timbang)}</td></tr>` : ''}`).join('')}</tbody>
     <tfoot><tr><td>${xs.length} bahan</td><td class="kanan">${tot.karung.toLocaleString('id-ID')}</td><td></td><td class="kanan">${kg(bulat(tot.kg))}</td><td></td></tr></tfoot>
   </table>`;
+  el.querySelectorAll('[data-detail]').forEach((b) => b.addEventListener('click', () => { const r = el.querySelector(`[data-rinci="${b.dataset.detail}"]`); r.hidden = !r.hidden; }));
   el.querySelectorAll('[data-hapus-baris]').forEach((b) => b.addEventListener('click', () => { xs.splice(Number(b.dataset.hapusBaris), 1); tampilTabel(k); }));
 }
+
+const rinciTimbang = (t) => `<ol>${t.map((x) => `<li>${x.karung.toLocaleString('id-ID')} karung · ${kg(x.kg)}</li>`).join('')}</ol>`;
 
 function pesan(t, w = '') { const p = $('#pesan-lapor'); p.hidden = false; p.textContent = t; p.className = `status ${w}`; }
 
 async function kirimLaporan(e, k) {
   e.preventDefault();
   // Isian yang sudah terisi lengkap tapi belum ditambah ikut dimasukkan
-  if ($(`#${k}-bahan`).value && $(`#${k}-perkarung`).value && $(`#${k}-jumlah`).value && !tambah(k)) return;
+  const belumDitambah = k === 'k' ? $('#k-bahan').value && bacaTimbang().length : $(`#${k}-bahan`).value && $(`#${k}-perkarung`).value && $(`#${k}-jumlah`).value;
+  if (belumDitambah && !tambah(k)) return;
   if (!daftar[k].length) { pesan('Tambahkan minimal satu bahan ke daftar', 'kuning'); return; }
   const tanggal = $(`#${k}-tanggal`).value;
   if (!tanggal) { pesan('Isi tanggal', 'kuning'); return; }
@@ -149,7 +210,9 @@ function uraian(l) {
   const judul = l.jenis === 'giling' ? 'Selesai giling (basah)' : l.jenis === 'kering' ? 'Selesai jemur (kering)' : 'Mulai jemur';
   if (x.baris) {
     const tot = bulat(x.baris.reduce((s, b) => s + b.kg, 0));
-    return `<strong>${judul}</strong> · ${kg(tot)}<div class="rinci">${x.baris.map((b) => `${esc(b.nama || namaBahan(b.jenis_id))}: ${b.karung} krg × ${b.kg_karung.toLocaleString('id-ID')} = ${kg(b.kg)}${b.habis ? ' (habis)' : ''}`).join('<br>')}</div>`;
+    return `<strong>${judul}</strong> · ${kg(tot)}<div class="rinci">${x.baris.map((b) => (b.timbang
+      ? `<details><summary>${esc(b.nama || namaBahan(b.jenis_id))}: ${b.karung} krg = ${kg(b.kg)}${b.habis ? ' (habis)' : ''}</summary>${rinciTimbang(b.timbang)}</details>`
+      : `<div>${esc(b.nama || namaBahan(b.jenis_id))}: ${b.karung} krg × ${b.kg_karung.toLocaleString('id-ID')} = ${kg(b.kg)}${b.habis ? ' (habis)' : ''}</div>`)).join('')}</div>`;
   }
   return `<strong>${judul}</strong>`; // laporan format lama
 }
@@ -195,10 +258,14 @@ function mulai() {
   $('#atur-url').value = atur.url || ''; $('#atur-pin').value = atur.pin || '';
   document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => { pindah(b.dataset.hal); if (b.dataset.hal !== 'atur') muat(); }));
   document.querySelectorAll('#pilih-lapor button').forEach((b) => b.addEventListener('click', () => pilihLapor(b.dataset.jenis)));
+  kosongkanTimbang();
+  $('#k-tambah-timbang').addEventListener('click', tambahTimbang);
   for (const k of ['g', 'k']) {
-    $(`#${k}-bahan`).addEventListener('change', () => { const a = asumsi[k][$(`#${k}-bahan`).value]; if (a && !$(`#${k}-perkarung`).value) $(`#${k}-perkarung`).value = String(a).replace('.', ','); hitungTotal(k); });
-    [`#${k}-perkarung`, `#${k}-jumlah`].forEach((s) => $(s).addEventListener('input', () => hitungTotal(k)));
-    $(`#${k}-jumlah`).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tambah(k); } });
+    $(`#${k}-bahan`).addEventListener('change', () => { if (k === 'k') return; const a = asumsi[k][$(`#${k}-bahan`).value]; if (a && !$(`#${k}-perkarung`).value) $(`#${k}-perkarung`).value = String(a).replace('.', ','); hitungTotal(k); });
+    if (k === 'g') {
+      [`#${k}-perkarung`, `#${k}-jumlah`].forEach((s) => $(s).addEventListener('input', () => hitungTotal(k)));
+      $(`#${k}-jumlah`).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tambah(k); } });
+    }
     $(`[data-tambah=${k}]`).addEventListener('click', () => tambah(k));
     $(`#f-${k}`).addEventListener('submit', (e) => kirimLaporan(e, k));
   }
@@ -212,7 +279,7 @@ function mulai() {
   });
   window.addEventListener('online', () => { kirimAntri().then(tampilRiwayat); });
   window.addEventListener('offline', tampilSinyal);
-  window.addEventListener('beforeunload', (e) => { if (daftar.g.length || daftar.k.length) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => { if (daftar.g.length || daftar.k.length || bacaTimbang().length) e.preventDefault(); });
   isiPilihan(); tampilRiwayat(); tampilSinyal();
   if (atur.url) muat(); else pindah('atur');
 }

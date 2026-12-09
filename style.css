@@ -93,3 +93,16 @@ textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #D6
 .lapor .rinci { margin-top: 4px; font-size: 13px; line-height: 1.5; }
 .form-lapor .centang { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; font-size: 15px; }
 .form-lapor .centang input { width: 22px; height: 22px; flex: none; margin: 0; }
+/* Timbang bertahap (selesai jemur): beberapa baris berat + jumlah karung untuk satu bahan */
+.judul-timbang, .baris-timbang { display: grid; grid-template-columns: 1fr 1fr 36px; gap: 8px; align-items: center; }
+.judul-timbang { font-size: 13px; color: var(--abu); margin: 8px 0 4px; }
+.baris-timbang { margin-bottom: 8px; }
+.form-lapor .baris-timbang input { width: 100%; min-width: 0; }
+.baris-timbang .hapus-timbang { width: 36px; height: 46px; border: 1px solid #D6D6CF; border-radius: 9px; background: #fff; color: var(--abu); font-size: 16px; }
+.tombol.tipis { background: #fff; border-style: dashed; margin-bottom: 8px; }
+.tabel-hasil .rinci-timbang td { background: #F7F8F6; font-size: 13px; color: var(--abu); padding-top: 4px; }
+.tabel-hasil .rinci-timbang ol { margin: 0; padding-left: 20px; }
+.tombol-teks.detail { font-size: 12px; padding: 0; }
+.lapor .rinci details { padding: 2px 0; }
+.lapor .rinci summary { cursor: pointer; color: var(--teks, inherit); }
+.lapor .rinci ol { margin: 4px 0 6px; padding-left: 22px; color: var(--abu); }
