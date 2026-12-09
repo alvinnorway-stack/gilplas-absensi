@@ -66,3 +66,13 @@ textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #D6
 .galeri figcaption.gagal { background: #B42318e6; }
 .galeri figcaption.ok { background: #05603Ae6; }
 #bagi-wa { display: block; margin: 14px auto 0; }
+
+/* Gudang: lapor giling dan jemur */
+.form-lapor { display: grid; gap: 12px; margin-top: 12px; }
+.form-lapor select, .form-lapor input { width: 100%; box-sizing: border-box; }
+.tambah-karung { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.daftar-karung { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.daftar-karung .chip { cursor: pointer; }
+.daftar-karung .total { width: 100%; font-weight: 600; margin-top: 2px; }
+.lapor .ket { color: #5E5E58; font-size: 13px; }
+.form-lapor[hidden] { display: none; }

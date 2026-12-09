@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0F766E">
+  <title>Gudang Gilplas</title>
+  <link rel="manifest" href="manifest-gudang.json">
+  <link rel="icon" href="ikon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div><strong>Gudang Gilplas</strong><span class="sub">Lapor giling dan jemur</span></div>
+    <span id="sinyal" class="lencana">memuat…</span>
+  </header>
+
+  <main>
+    <section id="hal-lapor" class="hal">
+      <div class="pilih-jenis" id="pilih-lapor">
+        <button type="button" data-jenis="giling" class="aktif">Giling</button>
+        <button type="button" data-jenis="jemur">Mulai jemur</button>
+        <button type="button" data-jenis="kering">Selesai jemur</button>
+      </div>
+
+      <form id="f-giling" class="form-lapor">
+        <div class="isian"><label for="g-tanggal">Tanggal giling</label><input id="g-tanggal" type="date" required></div>
+        <div class="isian"><label for="g-masuk">Bahan sortir yang digiling</label><select id="g-masuk" required></select></div>
+        <div class="isian"><label for="g-kg">Berat bahan masuk (kg)</label><input id="g-kg" type="text" inputmode="decimal" autocomplete="off" required placeholder="jumlah berat karung sortir"></div>
+        <div class="isian"><label for="g-hasil">Hasil giling</label><select id="g-hasil" required></select></div>
+        <div class="isian"><label for="g-karung">Berat tiap karung basah (kg)</label>
+          <div class="tambah-karung"><input id="g-karung" type="text" inputmode="decimal" autocomplete="off" placeholder="ketik lalu Tambah"><button type="button" class="tombol" data-karung="g">Tambah</button></div>
+          <div id="g-daftar" class="daftar-karung"></div>
+        </div>
+        <div class="isian"><label for="g-catatan">Catatan (boleh kosong)</label><input id="g-catatan"></div>
+        <button class="tombol utama penuh">Kirim laporan giling</button>
+      </form>
+
+      <form id="f-jemur" class="form-lapor" hidden>
+        <div class="isian"><label for="j-giling">Hasil giling yang dijemur</label><select id="j-giling" required></select></div>
+        <div class="isian"><label for="j-tanggal">Tanggal mulai jemur</label><input id="j-tanggal" type="date" required></div>
+        <div class="isian"><label for="j-kg">Berat basah yang dijemur (kg)</label><input id="j-kg" type="text" inputmode="decimal" autocomplete="off" required><span class="sub">Boleh sebagian, sesuai lapangan jemur yang ada.</span></div>
+        <button class="tombol utama penuh">Kirim laporan mulai jemur</button>
+      </form>
+
+      <form id="f-kering" class="form-lapor" hidden>
+        <div class="isian"><label for="k-jemur">Jemuran yang sudah kering</label><select id="k-jemur" required></select></div>
+        <div class="isian"><label for="k-tanggal">Tanggal selesai jemur</label><input id="k-tanggal" type="date" required></div>
+        <div class="isian"><label for="k-karung">Berat tiap karung kering (kg)</label>
+          <div class="tambah-karung"><input id="k-karung" type="text" inputmode="decimal" autocomplete="off" placeholder="ketik lalu Tambah"><button type="button" class="tombol" data-karung="k">Tambah</button></div>
+          <div id="k-daftar" class="daftar-karung"></div>
+        </div>
+        <button class="tombol utama penuh">Kirim laporan kering</button>
+      </form>
+      <div id="pesan-lapor" class="status" hidden></div>
+    </section>
+
+    <section id="hal-riwayat" class="hal" hidden>
+      <div class="baris-atas"><h2>Laporan saya</h2><button type="button" id="muat" class="tombol kecil">Muat ulang</button></div>
+      <p class="sub">Laporan menunggu admin menarik dan menyetujui di laptop. Yang belum masuk SI masih boleh dihapus.</p>
+      <div id="daftar-lapor"></div>
+    </section>
+
+    <section id="hal-atur" class="hal" hidden>
+      <h2>Pengaturan</h2>
+      <p class="sub">Sama dengan HP absensi: alamat Apps Script dan PIN dari admin.</p>
+      <div class="isian"><label for="atur-url">Alamat penghubung (Apps Script)</label><input id="atur-url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></div>
+      <div class="isian"><label for="atur-pin">PIN</label><input id="atur-pin" inputmode="numeric" autocomplete="off"></div>
+      <button type="button" id="atur-simpan" class="tombol utama penuh">Simpan dan muat data</button>
+      <div id="pesan-atur" class="sub"></div>
+    </section>
+  </main>
+
+  <nav style="grid-template-columns: repeat(3, 1fr)">
+    <button type="button" data-hal="lapor" class="aktif">Lapor</button>
+    <button type="button" data-hal="riwayat">Riwayat</button>
+    <button type="button" data-hal="atur">Pengaturan</button>
+  </nav>
+  <script type="module" src="gudang.js"></script>
+</body>
+</html>
