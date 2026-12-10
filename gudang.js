@@ -189,7 +189,8 @@ function tambahMuat() {
 let fotoM = []; // { kunci, jenis, file_id, status: kirim|ok|gagal, data, thumb }
 function isiBuyer() {
   const el = $('#m-buyer'); const pilih = el.value;
-  el.innerHTML = `<option value="">— pilih buyer —</option>${(master?.buyer || []).map((b) => `<option value="${esc(b.id)}">${esc(b.nama)}${b.kota ? ` (${esc(b.kota)})` : ''}</option>`).join('')}`;
+  if (!master?.buyer?.length) { el.innerHTML = '<option value="">Belum ada data buyer. Minta admin membuka SI atau menekan "Kirim ke HP gudang".</option>'; return; }
+  el.innerHTML = `<option value="">— pilih buyer —</option>${master.buyer.map((b) => `<option value="${esc(b.id)}">${esc(b.nama)}${b.kota ? ` (${esc(b.kota)})` : ''}</option>`).join('')}`;
   el.value = pilih;
 }
 function pilihBuyer() {
