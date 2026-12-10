@@ -54,6 +54,21 @@
       </form>
       <form id="f-m" class="form-lapor" hidden>
         <div class="isian"><label for="m-tanggal">Tanggal muat</label><input id="m-tanggal" type="date" required></div>
+        <div class="kotak-isi">
+          <div class="isian"><label for="m-buyer">Buyer</label><select id="m-buyer"></select></div>
+          <div class="isian"><label for="m-alamat">Alamat kirim</label><textarea id="m-alamat" rows="2" placeholder="terisi otomatis dari data buyer"></textarea></div>
+          <div class="isian"><label for="m-nopol">No. polisi truk</label><input id="m-nopol" type="text" autocomplete="off" autocapitalize="characters" placeholder="mis. BA 8123 KU"></div>
+          <div class="isian"><label for="m-sopir">Nama sopir</label><input id="m-sopir" type="text" autocomplete="off"></div>
+          <div class="isian foto-kirim"><span class="label">Foto KTP sopir</span>
+            <label class="tombol penuh">📷 Ambil foto KTP<input type="file" accept="image/*" capture="environment" data-foto="ktp" hidden></label>
+            <div class="galeri-kirim" id="galeri-ktp"></div></div>
+          <div class="isian foto-kirim"><span class="label">Foto surat-surat kendaraan (STNK, KIR)</span>
+            <label class="tombol penuh">📷 Ambil foto surat<input type="file" accept="image/*" capture="environment" data-foto="surat" multiple hidden></label>
+            <div class="galeri-kirim" id="galeri-surat"></div></div>
+          <div class="isian foto-kirim"><span class="label">Foto kendaraan (plat nomor harus terlihat)</span>
+            <label class="tombol penuh">📷 Ambil foto kendaraan<input type="file" accept="image/*" capture="environment" data-foto="kendaraan" multiple hidden></label>
+            <div class="galeri-kirim" id="galeri-kendaraan"></div></div>
+        </div>
         <p class="sub">Recheck jumlah karung barang jadi yang termuat ke truk. Kering: berat dari timbangan selesai jemur. Basah: berat dari asumsi per karung di laporan selesai giling. Sortir: isi total beratnya.</p>
         <div class="kotak-isi">
           <div class="isian"><label for="m-kondisi">Kondisi bahan jadi</label><select id="m-kondisi"><option value="kering">Kering (selesai jemur)</option><option value="basah">Basah (selesai giling)</option><option value="sortir">Sortir (selesai sortir, per berat)</option></select></div>

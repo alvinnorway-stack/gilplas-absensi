@@ -88,6 +88,7 @@ function isiPilihan() {
     el.innerHTML = `<option value="">— pilih bahan —</option>${(k === 'm' ? bahanMuat() : daftarBahan()).map((x) => `<option value="${esc(x.id)}">${esc(x.nama)}</option>`).join('')}`;
     el.value = pilih;
   }
+  if (master) isiBuyer();
 }
 
 // ---------- Isian per bahan ----------
@@ -183,6 +184,68 @@ function tambahMuat() {
   if (baris.lebih) pesan(`${nama} ${kondisi}: ${sortir ? kg(n) : `${n} karung`} melebihi stok tercatat. Tetap masuk daftar; admin akan memeriksa.`, 'kuning');
   return true;
 }
+// ---------- Data truk dan foto pengiriman ----------
+// Foto langsung dikirim ke Google Drive saat diambil; laporan pengiriman membawa id fotonya.
+let fotoM = []; // { kunci, jenis, file_id, status: kirim|ok|gagal, data, thumb }
+function isiBuyer() {
+  const el = $('#m-buyer'); const pilih = el.value;
+  el.innerHTML = `<option value="">— pilih buyer —</option>${(master?.buyer || []).map((b) => `<option value="${esc(b.id)}">${esc(b.nama)}${b.kota ? ` (${esc(b.kota)})` : ''}</option>`).join('')}`;
+  el.value = pilih;
+}
+function pilihBuyer() {
+  const b = (master?.buyer || []).find((x) => String(x.id) === $('#m-buyer').value);
+  $('#m-alamat').value = b ? (b.alamat || b.kota || '') : '';
+}
+function perkecil(file, maks = 1600) {
+  return new Promise((selesai, gagal) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, maks / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      selesai(c.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = () => gagal(new Error('Foto tidak bisa dibaca'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+function tampilFotoM() {
+  for (const j of ['ktp', 'surat', 'kendaraan']) {
+    const el = $(`#galeri-${j}`);
+    el.innerHTML = fotoM.filter((f) => f.jenis === j).map((f) => `<div class="foto-kecil ${f.status}" data-kunci="${f.kunci}">
+      <img src="${f.thumb}" alt="Foto ${j}"><span>${{ kirim: 'mengirim…', ok: 'terkirim', gagal: 'gagal, ketuk untuk ulang' }[f.status]}</span>
+      <button type="button" class="hapus-foto" data-hapus-foto="${f.kunci}" aria-label="Hapus foto">✕</button></div>`).join('');
+  }
+  document.querySelectorAll('.foto-kecil.gagal img').forEach((i) => i.addEventListener('click', () => unggahFoto(fotoM.find((f) => f.kunci === i.parentElement.dataset.kunci))));
+  document.querySelectorAll('[data-hapus-foto]').forEach((b) => b.addEventListener('click', () => { fotoM = fotoM.filter((f) => f.kunci !== b.dataset.hapusFoto); tampilFotoM(); }));
+}
+async function unggahFoto(f) {
+  if (!f) return;
+  f.status = 'kirim'; tampilFotoM();
+  try {
+    const r = await kirim({ aksi: 'gudang_foto', jenis: f.jenis, mime: 'image/jpeg', data: f.data.split(',')[1] });
+    f.file_id = r.file_id; f.status = 'ok';
+  } catch { f.status = 'gagal'; }
+  tampilFotoM();
+}
+async function ambilFotoM(e) {
+  const jenis = e.target.dataset.foto;
+  for (const file of [...e.target.files]) {
+    try {
+      const data = await perkecil(file);
+      const f = { kunci: idBaru(), jenis, data, thumb: data, status: 'kirim', file_id: null };
+      fotoM.push(f); unggahFoto(f);
+    } catch (err) { pesan(err.message, 'kuning'); }
+  }
+  e.target.value = '';
+}
+function kosongkanTruk() {
+  ['#m-buyer', '#m-alamat', '#m-nopol', '#m-sopir'].forEach((x) => { $(x).value = ''; });
+  fotoM = []; tampilFotoM();
+}
+
 // Ganti kondisi: daftar nama bahan dan label isian ikut berubah
 function gantiKondisi() {
   const sortir = kondisiM() === 'sortir';
@@ -303,13 +366,24 @@ async function kirimLaporan(e, k) {
   if (!daftar[k].length) { pesan('Tambahkan minimal satu bahan ke daftar', 'kuning'); return; }
   const tanggal = $(`#${k}-tanggal`).value;
   if (!tanggal) { pesan('Isi tanggal', 'kuning'); return; }
+  if (k === 'm') {
+    if (!$('#m-buyer').value) { pesan('Pilih buyer', 'kuning'); return; }
+    if (!$('#m-nopol').value.trim()) { pesan('Isi no. polisi truk', 'kuning'); return; }
+    if (!$('#m-sopir').value.trim()) { pesan('Isi nama sopir', 'kuning'); return; }
+    if (fotoM.some((f) => f.status !== 'ok')) { pesan('Ada foto yang belum terkirim. Tunggu, atau ketuk foto yang gagal untuk mengirim ulang.', 'kuning'); return; }
+    const kurang = [['ktp', 'KTP sopir'], ['surat', 'surat kendaraan'], ['kendaraan', 'kendaraan']].filter(([j]) => !fotoM.some((f) => f.jenis === j)).map(([, n]) => n);
+    if (kurang.length && !confirm(`Belum ada foto ${kurang.join(', ')}. Tetap kirim?`)) return;
+  }
   const isi = k === 'm'
-    ? { versi: 2, baris: daftar.m.map((b) => ({ jenis_id: b.jenis_id, nama: b.nama, kondisi: b.kondisi, karung: b.karung, kg: b.kg })), catatan: $('#m-catatan').value.trim() || null }
+    ? { versi: 2, baris: daftar.m.map((b) => ({ jenis_id: b.jenis_id, nama: b.nama, kondisi: b.kondisi, karung: b.karung, kg: b.kg })), catatan: $('#m-catatan').value.trim() || null,
+      buyer_id: Number($('#m-buyer').value), buyer: $('#m-buyer').selectedOptions[0]?.textContent || '', alamat: $('#m-alamat').value.trim() || null,
+      no_polisi: $('#m-nopol').value.trim().toUpperCase(), sopir: $('#m-sopir').value.trim(),
+      foto: fotoM.map((f) => ({ jenis: f.jenis, file_id: f.file_id })) }
     : { versi: 2, baris: daftar[k].slice() };
   const l = { id: idBaru(), jenis: JENIS[k], tanggal, isi };
   antri.push(l); simpan('gudang_antri', antri);
   daftar[k] = []; tampilTabel(k);
-  if (k === 'm') { $('#m-catatan').value = ''; infoStok(); }
+  if (k === 'm') { $('#m-catatan').value = ''; kosongkanTruk(); infoStok(); }
   await kirimAntri();
   pesan(antri.some((x) => x.id === l.id) ? 'Tersimpan di HP, akan terkirim otomatis saat ada sinyal.' : `Laporan ${NAMA[k]} terkirim. Admin akan menyetujui di laptop.`, antri.length ? 'kuning' : 'hijau');
   tampilRiwayat();
@@ -321,7 +395,8 @@ function uraian(l) {
   const judul = l.jenis === 'giling' ? 'Selesai giling (basah)' : l.jenis === 'kering' ? 'Selesai jemur (kering)' : l.jenis === 'muat' ? 'Pengiriman' : 'Mulai jemur';
   if (l.jenis === 'muat' && x.baris) {
     const n = x.baris.reduce((s, b) => s + (b.karung || 0), 0); const t = bulat(x.baris.reduce((s, b) => s + (b.kg || 0), 0));
-    return `<strong>${judul}</strong> · ${n ? `${n.toLocaleString('id-ID')} karung · ` : ''}± ${kg(t)}<div class="rinci">${x.baris.map((b) => `<div>${esc(b.nama || namaMuat(b.jenis_id, b.kondisi))} (${esc(b.kondisi || 'kering')}): ${b.kondisi === 'sortir' ? kg(b.kg) : `${b.karung} krg${b.kg ? ` (± ${kg(b.kg)})` : ''}`}</div>`).join('')}${x.catatan ? `<div class="sub">Tertinggal: ${esc(x.catatan)}</div>` : ''}</div>`;
+    const truk = [x.buyer, x.no_polisi, x.sopir].filter(Boolean).map(esc).join(' · ');
+    return `<strong>${judul}</strong> · ${n ? `${n.toLocaleString('id-ID')} karung · ` : ''}± ${kg(t)}${truk ? `<div class="sub">${truk}${x.foto?.length ? ` · ${x.foto.length} foto` : ''}</div>` : ''}<div class="rinci">${x.baris.map((b) => `<div>${esc(b.nama || namaMuat(b.jenis_id, b.kondisi))} (${esc(b.kondisi || 'kering')}): ${b.kondisi === 'sortir' ? kg(b.kg) : `${b.karung} krg${b.kg ? ` (± ${kg(b.kg)})` : ''}`}</div>`).join('')}${x.catatan ? `<div class="sub">Tertinggal: ${esc(x.catatan)}</div>` : ''}</div>`;
   }
   if (x.baris) {
     const tot = bulat(x.baris.reduce((s, b) => s + b.kg, 0));
@@ -377,6 +452,8 @@ function mulai() {
   $('#k-tambah-timbang').addEventListener('click', tambahTimbang);
   $('#m-bahan').addEventListener('change', () => { infoStok(); hitungTotal('m'); });
   $('#m-kondisi').addEventListener('change', gantiKondisi);
+  $('#m-buyer').addEventListener('change', pilihBuyer);
+  document.querySelectorAll('[data-foto]').forEach((i) => i.addEventListener('change', ambilFotoM));
   $('#m-jumlah').addEventListener('input', () => hitungTotal('m'));
   $('#m-jumlah').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tambah('m'); } });
   $('[data-tambah=m]').addEventListener('click', () => tambah('m'));

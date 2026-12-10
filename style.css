@@ -110,3 +110,12 @@ textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #D6
 .lencana-kondisi { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: #FDF0D5; color: #7A4A00; vertical-align: middle; }
 .lencana-kondisi.basah { background: #DDEEFB; color: #114A7A; }
 .ket-lebih { background: #FFF7E6; color: #7A4A00; border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+.foto-kirim .label { display: block; font-size: 14px; color: #55554F; margin-bottom: 6px; }
+.foto-kirim label.tombol { cursor: pointer; }
+.galeri-kirim { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.galeri-kirim:empty { display: none; }
+.foto-kecil { position: relative; border-radius: 8px; overflow: hidden; border: 2px solid #E4E4DE; background: #fff; }
+.foto-kecil img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.foto-kecil span { display: block; font-size: 11px; padding: 2px 4px; text-align: center; }
+.foto-kecil.ok { border-color: #8FD3B6; } .foto-kecil.gagal { border-color: #F3B8B2; } .foto-kecil.gagal span { color: #912018; }
+.foto-kecil .hapus-foto { position: absolute; top: 2px; right: 2px; background: rgba(0,0,0,.55); color: #fff; border: 0; border-radius: 999px; width: 24px; height: 24px; font-size: 13px; }
