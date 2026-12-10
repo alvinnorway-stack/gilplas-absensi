@@ -109,3 +109,4 @@ textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #D6
 .ket-stok { font-size: 13px; color: var(--abu); margin: -4px 0 8px; min-height: 1em; }
 .lencana-kondisi { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: #FDF0D5; color: #7A4A00; vertical-align: middle; }
 .lencana-kondisi.basah { background: #DDEEFB; color: #114A7A; }
+.ket-lebih { background: #FFF7E6; color: #7A4A00; border-radius: 8px; padding: 8px 10px; font-size: 14px; }

@@ -158,13 +158,20 @@ function tambahMuat() {
   daftar.m.push({ jenis_id: Number(id), nama: namaBahan(id), kondisi, karung: n, kg: bulat(rataKarung(id, kondisi) * n), lebih: s ? n > s.karung : true });
   $('#m-bahan').value = ''; $('#m-jumlah').value = ''; infoStok(); hitungTotal('m'); tampilTabel('m');
   $('#pesan-lapor').hidden = true;
+  if (daftar.m.at(-1).lebih) pesan(`${namaBahan(id)} ${kondisi}: ${n} karung melebihi stok tercatat. Tetap masuk daftar; admin akan memeriksa.`, 'kuning');
   return true;
 }
 
 function hitungTotal(k) {
   if (k === 'm') {
     const n = angka($('#m-jumlah').value); const id = $('#m-bahan').value;
-    $('#m-total').textContent = id && n > 0 ? `Perkiraan berat: ${kg(bulat(rataKarung(id) * n))}` : 'Perkiraan berat: –';
+    const rata = id ? rataKarung(id) : 0;
+    $('#m-total').textContent = !(id && n > 0) ? 'Perkiraan berat: –' : rata > 0 ? `Perkiraan berat: ${kg(bulat(rata * n))}` : 'Perkiraan berat: belum ada data, admin mengisi beratnya di laptop';
+    const s = id ? stokBahan(id) : null;
+    const sisa = (s?.karung || 0) - daftar.m.filter((b) => String(b.jenis_id) === id && b.kondisi === kondisiM()).reduce((t, b) => t + b.karung, 0);
+    const w = $('#m-lebih');
+    w.hidden = !(id && n > 0 && n > sisa);
+    w.textContent = `Melebihi stok ${kondisiM()} tercatat (${Math.max(0, sisa).toLocaleString('id-ID')} karung). Tetap bisa ditambahkan; admin akan memeriksa di laptop.`;
     return;
   }
   if (k === 'k') {
