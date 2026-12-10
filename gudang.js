@@ -76,13 +76,16 @@ const semuaLapor = () => [...lapor, ...antri.filter((a) => !lapor.some((l) => l.
 const dikenal = (id) => (master?.dikenal || []).includes(id);
 const daftarBahan = () => master?.jenis?.bahan || master?.jenis?.hasil || [];
 const namaBahan = (id) => daftarBahan().find((x) => String(x.id) === String(id))?.nama || '?';
+// Pengiriman: kering/basah memakai nama barang jadi, sortir memakai nama hasil sortir
+const bahanMuat = () => ($('#m-kondisi')?.value === 'sortir' ? master?.jenis?.masuk || [] : daftarBahan());
+const namaMuat = (id, kondisi) => (kondisi === 'sortir' ? (master?.jenis?.masuk || []).find((x) => String(x.id) === String(id))?.nama || '?' : namaBahan(id));
 
 function isiPilihan() {
   for (const k of ['g', 'k', 'm']) {
     const el = $(`#${k}-bahan`);
     if (!master) { el.innerHTML = '<option value="">Belum ada data. Minta admin menekan "Kirim ke HP gudang" di laptop.</option>'; continue; }
     const pilih = el.value;
-    el.innerHTML = `<option value="">— pilih bahan —</option>${daftarBahan().map((x) => `<option value="${esc(x.id)}">${esc(x.nama)}</option>`).join('')}`;
+    el.innerHTML = `<option value="">— pilih bahan —</option>${(k === 'm' ? bahanMuat() : daftarBahan()).map((x) => `<option value="${esc(x.id)}">${esc(x.nama)}</option>`).join('')}`;
     el.value = pilih;
   }
 }
@@ -121,6 +124,15 @@ function kosongkanTimbang() { $('#k-timbang').innerHTML = ''; barisTimbang(); }
 // Bahan basah yang dijemur lewat laporan HP yang belum disetujui tidak dikurangi; angka ini perkiraan.
 const kondisiM = () => $('#m-kondisi').value || 'kering';
 function stokBahan(id, kondisi = kondisiM()) {
+  if (kondisi === 'sortir') {
+    const s = (master?.sortir || []).find((x) => String(x.jenis_id) === String(id));
+    let berat = s?.kg || 0;
+    for (const l of semuaLapor()) {
+      if (l.jenis !== 'muat' || dikenal(l.id) || !Array.isArray(l.isi?.baris)) continue;
+      for (const b of l.isi.baris) if (String(b.jenis_id) === String(id) && b.kondisi === 'sortir') berat -= Number(b.kg) || 0;
+    }
+    return s || berat > 0 ? { karung: null, kg: bulat(berat) } : null;
+  }
   const basah = kondisi === 'basah';
   const s = (master?.[basah ? 'basah' : 'kering'] || []).find((x) => String(x.jenis_id) === String(id));
   let karung = s?.karung || 0; let berat = s?.kg || 0;
@@ -141,37 +153,61 @@ const rataKarung = (id, kondisi = kondisiM()) => {
   if (kondisi === 'basah' && s?.kg_karung > 0) return s.kg_karung;
   return s && s.karung > 0 && s.kg > 0 ? s.kg / s.karung : 0;
 };
+const sudahDaftar = (id, kondisi, f) => daftar.m.filter((b) => String(b.jenis_id) === String(id) && b.kondisi === kondisi).reduce((t, b) => t + b[f], 0);
 function infoStok() {
   const id = $('#m-bahan').value; const kondisi = kondisiM(); const s = stokBahan(id, kondisi);
-  const dimuat = daftar.m.filter((b) => String(b.jenis_id) === id && b.kondisi === kondisi).reduce((t, b) => t + b.karung, 0);
-  const asumsiB = kondisi === 'basah' && s ? ` · asumsi ${kg(bulat(rataKarung(id, 'basah')))}/karung` : '';
-  $('#m-stok').textContent = !id ? '' : s ? `Stok ${kondisi} tercatat: ${s.karung.toLocaleString('id-ID')} karung (${kg(s.kg)})${asumsiB}${dimuat ? `, sudah di daftar ${dimuat}` : ''}`
-    : `Belum ada data ${kondisi === 'basah' ? 'selesai giling (basah)' : 'selesai jemur (kering)'} untuk bahan ini`;
+  if (!id) { $('#m-stok').textContent = ''; return; }
+  if (!s) { $('#m-stok').textContent = `Belum ada data ${{ basah: 'selesai giling (basah)', kering: 'selesai jemur (kering)', sortir: 'selesai sortir' }[kondisi]} untuk bahan ini`; return; }
+  if (kondisi === 'sortir') {
+    const d = sudahDaftar(id, 'sortir', 'kg');
+    $('#m-stok').textContent = `Stok selesai sortir tercatat: ${kg(s.kg)}${d ? `, sudah di daftar ${kg(d)}` : ''}`;
+    return;
+  }
+  const dimuat = sudahDaftar(id, kondisi, 'karung');
+  const asumsiB = kondisi === 'basah' ? ` · asumsi ${kg(bulat(rataKarung(id, 'basah')))}/karung` : '';
+  $('#m-stok').textContent = `Stok ${kondisi} tercatat: ${s.karung.toLocaleString('id-ID')} karung (${kg(s.kg)})${asumsiB}${dimuat ? `, sudah di daftar ${dimuat}` : ''}`;
 }
 function tambahMuat() {
-  const id = $('#m-bahan').value; const n = angka($('#m-jumlah').value);
+  const id = $('#m-bahan').value; const n = angka($('#m-jumlah').value); const kondisi = kondisiM(); const sortir = kondisi === 'sortir';
   if (!id) { pesan('Pilih nama bahan', 'kuning'); return false; }
-  if (!(n > 0 && Number.isInteger(n))) { pesan('Jumlah karung harus bilangan bulat', 'kuning'); return false; }
-  const kondisi = kondisiM();
-  if (daftar.m.some((b) => String(b.jenis_id) === id && b.kondisi === kondisi)) { pesan(`${namaBahan(id)} ${kondisi} sudah ada di daftar. Hapus dulu barisnya bila ingin mengubah.`, 'kuning'); return false; }
+  if (sortir ? !(n > 0) : !(n > 0 && Number.isInteger(n))) { pesan(sortir ? 'Isi total berat dimuat (kg)' : 'Jumlah karung harus bilangan bulat', 'kuning'); return false; }
+  const nama = namaMuat(id, kondisi);
+  if (daftar.m.some((b) => String(b.jenis_id) === id && b.kondisi === kondisi)) { pesan(`${nama} ${kondisi} sudah ada di daftar. Hapus dulu barisnya bila ingin mengubah.`, 'kuning'); return false; }
   const s = stokBahan(id, kondisi);
-  daftar.m.push({ jenis_id: Number(id), nama: namaBahan(id), kondisi, karung: n, kg: bulat(rataKarung(id, kondisi) * n), lebih: s ? n > s.karung : true });
+  const baris = sortir
+    ? { jenis_id: Number(id), nama, kondisi, karung: 0, kg: bulat(n), lebih: s ? n > s.kg + 0.001 : true }
+    : { jenis_id: Number(id), nama, kondisi, karung: n, kg: bulat(rataKarung(id, kondisi) * n), lebih: s ? n > s.karung : true };
+  daftar.m.push(baris);
   $('#m-bahan').value = ''; $('#m-jumlah').value = ''; infoStok(); hitungTotal('m'); tampilTabel('m');
   $('#pesan-lapor').hidden = true;
-  if (daftar.m.at(-1).lebih) pesan(`${namaBahan(id)} ${kondisi}: ${n} karung melebihi stok tercatat. Tetap masuk daftar; admin akan memeriksa.`, 'kuning');
+  if (baris.lebih) pesan(`${nama} ${kondisi}: ${sortir ? kg(n) : `${n} karung`} melebihi stok tercatat. Tetap masuk daftar; admin akan memeriksa.`, 'kuning');
   return true;
+}
+// Ganti kondisi: daftar nama bahan dan label isian ikut berubah
+function gantiKondisi() {
+  const sortir = kondisiM() === 'sortir';
+  $('#m-jumlah-label').textContent = sortir ? 'Total berat dimuat (kg)' : 'Jumlah karung dimuat';
+  $('#m-jumlah').inputMode = sortir ? 'decimal' : 'numeric';
+  $('#m-jumlah').placeholder = sortir ? 'mis. 250,5' : '';
+  $('#m-bahan').value = ''; isiPilihan(); infoStok(); hitungTotal('m');
 }
 
 function hitungTotal(k) {
   if (k === 'm') {
-    const n = angka($('#m-jumlah').value); const id = $('#m-bahan').value;
+    const n = angka($('#m-jumlah').value); const id = $('#m-bahan').value; const kondisi = kondisiM();
+    const s = id ? stokBahan(id) : null; const w = $('#m-lebih');
+    if (kondisi === 'sortir') {
+      $('#m-total').textContent = id && n > 0 ? `Total berat: ${kg(bulat(n))}` : 'Total berat: –';
+      const sisa = bulat((s?.kg || 0) - sudahDaftar(id, 'sortir', 'kg'));
+      w.hidden = !(id && n > 0 && n > sisa + 0.001);
+      w.textContent = `Melebihi stok selesai sortir tercatat (${kg(Math.max(0, sisa))}). Tetap bisa ditambahkan; admin akan memeriksa di laptop.`;
+      return;
+    }
     const rata = id ? rataKarung(id) : 0;
     $('#m-total').textContent = !(id && n > 0) ? 'Perkiraan berat: –' : rata > 0 ? `Perkiraan berat: ${kg(bulat(rata * n))}` : 'Perkiraan berat: belum ada data, admin mengisi beratnya di laptop';
-    const s = id ? stokBahan(id) : null;
-    const sisa = (s?.karung || 0) - daftar.m.filter((b) => String(b.jenis_id) === id && b.kondisi === kondisiM()).reduce((t, b) => t + b.karung, 0);
-    const w = $('#m-lebih');
+    const sisa = (s?.karung || 0) - sudahDaftar(id, kondisi, 'karung');
     w.hidden = !(id && n > 0 && n > sisa);
-    w.textContent = `Melebihi stok ${kondisiM()} tercatat (${Math.max(0, sisa).toLocaleString('id-ID')} karung). Tetap bisa ditambahkan; admin akan memeriksa di laptop.`;
+    w.textContent = `Melebihi stok ${kondisi} tercatat (${Math.max(0, sisa).toLocaleString('id-ID')} karung). Tetap bisa ditambahkan; admin akan memeriksa di laptop.`;
     return;
   }
   if (k === 'k') {
@@ -234,7 +270,7 @@ function tampilTabel(k) {
     el.innerHTML = `<table class="tabel-hasil">
       <thead><tr><th>Bahan</th><th class="kanan">Karung</th><th class="kanan">Perkiraan berat</th><th></th></tr></thead>
       <tbody>${xs.map((b, i) => `<tr><td>${esc(b.nama)} <span class="lencana-kondisi ${b.kondisi}">${b.kondisi}</span>${b.lebih ? `<div class="sub">melebihi stok ${b.kondisi} tercatat</div>` : ''}</td>
-        <td class="kanan">${b.karung.toLocaleString('id-ID')}</td><td class="kanan">${kg(b.kg)}</td>
+        <td class="kanan">${b.kondisi === 'sortir' ? '–' : b.karung.toLocaleString('id-ID')}</td><td class="kanan">${kg(b.kg)}</td>
         <td class="kanan"><button type="button" class="tombol-teks" data-hapus-baris="${i}" aria-label="Hapus ${esc(b.nama)}">✕</button></td></tr>`).join('')}</tbody>
       <tfoot><tr><td>${xs.length} bahan</td><td class="kanan">${tot.karung.toLocaleString('id-ID')}</td><td class="kanan">${kg(bulat(tot.kg))}</td><td></td></tr></tfoot>
     </table>`;
@@ -284,8 +320,8 @@ function uraian(l) {
   const x = l.isi || {};
   const judul = l.jenis === 'giling' ? 'Selesai giling (basah)' : l.jenis === 'kering' ? 'Selesai jemur (kering)' : l.jenis === 'muat' ? 'Pengiriman' : 'Mulai jemur';
   if (l.jenis === 'muat' && x.baris) {
-    const n = x.baris.reduce((s, b) => s + b.karung, 0);
-    return `<strong>${judul}</strong> · ${n.toLocaleString('id-ID')} karung<div class="rinci">${x.baris.map((b) => `<div>${esc(b.nama || namaBahan(b.jenis_id))} (${esc(b.kondisi || 'kering')}): ${b.karung} krg${b.kg ? ` (± ${kg(b.kg)})` : ''}</div>`).join('')}${x.catatan ? `<div class="sub">Tertinggal: ${esc(x.catatan)}</div>` : ''}</div>`;
+    const n = x.baris.reduce((s, b) => s + (b.karung || 0), 0); const t = bulat(x.baris.reduce((s, b) => s + (b.kg || 0), 0));
+    return `<strong>${judul}</strong> · ${n ? `${n.toLocaleString('id-ID')} karung · ` : ''}± ${kg(t)}<div class="rinci">${x.baris.map((b) => `<div>${esc(b.nama || namaMuat(b.jenis_id, b.kondisi))} (${esc(b.kondisi || 'kering')}): ${b.kondisi === 'sortir' ? kg(b.kg) : `${b.karung} krg${b.kg ? ` (± ${kg(b.kg)})` : ''}`}</div>`).join('')}${x.catatan ? `<div class="sub">Tertinggal: ${esc(x.catatan)}</div>` : ''}</div>`;
   }
   if (x.baris) {
     const tot = bulat(x.baris.reduce((s, b) => s + b.kg, 0));
@@ -340,7 +376,7 @@ function mulai() {
   kosongkanTimbang();
   $('#k-tambah-timbang').addEventListener('click', tambahTimbang);
   $('#m-bahan').addEventListener('change', () => { infoStok(); hitungTotal('m'); });
-  $('#m-kondisi').addEventListener('change', () => { infoStok(); hitungTotal('m'); });
+  $('#m-kondisi').addEventListener('change', gantiKondisi);
   $('#m-jumlah').addEventListener('input', () => hitungTotal('m'));
   $('#m-jumlah').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tambah('m'); } });
   $('[data-tambah=m]').addEventListener('click', () => tambah('m'));
