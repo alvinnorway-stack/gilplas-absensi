@@ -17,7 +17,7 @@ const kg = (n) => `${Number(n).toLocaleString('id-ID', { maximumFractionDigits: 
 const angka = (t) => Number(String(t ?? '').trim().replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
 const bulat = (x) => Math.round(x * 100) / 100;
 const idBaru = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-const NAMA = { g: 'selesai giling', k: 'selesai jemur', m: 'recheck muat' };
+const NAMA = { g: 'selesai giling', k: 'selesai jemur', m: 'pengiriman' };
 const JENIS = { g: 'giling', k: 'kering', m: 'muat' };
 
 const atur = ambil('atur', { url: '', pin: '' });
@@ -114,9 +114,25 @@ function bacaTimbang() {
 }
 function kosongkanTimbang() { $('#k-timbang').innerHTML = ''; barisTimbang(); }
 
-// ---------- Muat truk ----------
-const stokKering = (id) => (master?.kering || []).find((x) => String(x.jenis_id) === String(id));
-const rataKarung = (id) => { const s = stokKering(id); return s && s.karung > 0 ? s.kg / s.karung : 0; };
+// ---------- Pengiriman (recheck karung yang dimuat ke truk) ----------
+// Stok kering per bahan = stok yang sudah disetujui di SI (data dari laptop)
+//   + laporan selesai jemur di HP ini yang belum dihitung SI (belum ditarik / belum disetujui admin)
+//   - pengiriman di HP ini yang belum sampai ke SI.
+function stokKering(id) {
+  const s = (master?.kering || []).find((x) => String(x.jenis_id) === String(id));
+  let karung = s?.karung || 0; let berat = s?.kg || 0;
+  const sudah = master?.kering_hp || master?.dikenal || [];
+  for (const l of semuaLapor()) {
+    if (l.isi?.versi !== 2 || !Array.isArray(l.isi.baris)) continue;
+    if (l.jenis === 'kering' && !sudah.includes(l.id)) {
+      for (const b of l.isi.baris) if (String(b.jenis_id) === String(id)) { karung += Number(b.karung) || 0; berat += Number(b.kg) || 0; }
+    } else if (l.jenis === 'muat' && !dikenal(l.id)) {
+      for (const b of l.isi.baris) if (String(b.jenis_id) === String(id)) { karung -= Number(b.karung) || 0; berat -= Number(b.kg) || 0; }
+    }
+  }
+  return karung > 0 || s ? { karung, kg: bulat(berat) } : null;
+}
+const rataKarung = (id) => { const s = stokKering(id); return s && s.karung > 0 && s.kg > 0 ? s.kg / s.karung : 0; };
 function infoStok() {
   const id = $('#m-bahan').value; const s = stokKering(id);
   const dimuat = daftar.m.filter((b) => String(b.jenis_id) === id).reduce((t, b) => t + b.karung, 0);
@@ -248,7 +264,7 @@ async function kirimLaporan(e, k) {
 // ---------- Riwayat ----------
 function uraian(l) {
   const x = l.isi || {};
-  const judul = l.jenis === 'giling' ? 'Selesai giling (basah)' : l.jenis === 'kering' ? 'Selesai jemur (kering)' : l.jenis === 'muat' ? 'Muat truk' : 'Mulai jemur';
+  const judul = l.jenis === 'giling' ? 'Selesai giling (basah)' : l.jenis === 'kering' ? 'Selesai jemur (kering)' : l.jenis === 'muat' ? 'Pengiriman' : 'Mulai jemur';
   if (l.jenis === 'muat' && x.baris) {
     const n = x.baris.reduce((s, b) => s + b.karung, 0);
     return `<strong>${judul}</strong> · ${n.toLocaleString('id-ID')} karung<div class="rinci">${x.baris.map((b) => `<div>${esc(b.nama || namaBahan(b.jenis_id))}: ${b.karung} krg${b.kg ? ` (± ${kg(b.kg)})` : ''}</div>`).join('')}${x.catatan ? `<div class="sub">Tertinggal: ${esc(x.catatan)}</div>` : ''}</div>`;
