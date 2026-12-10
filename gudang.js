@@ -115,36 +115,47 @@ function bacaTimbang() {
 function kosongkanTimbang() { $('#k-timbang').innerHTML = ''; barisTimbang(); }
 
 // ---------- Pengiriman (recheck karung yang dimuat ke truk) ----------
-// Stok kering per bahan = stok yang sudah disetujui di SI (data dari laptop)
-//   + laporan selesai jemur di HP ini yang belum dihitung SI (belum ditarik / belum disetujui admin)
+// Stok per bahan dan kondisi = stok yang sudah disetujui di SI (data dari laptop)
+//   + laporan di HP ini yang belum dihitung SI (kering: selesai jemur; basah: selesai giling)
 //   - pengiriman di HP ini yang belum sampai ke SI.
-function stokKering(id) {
-  const s = (master?.kering || []).find((x) => String(x.jenis_id) === String(id));
+// Bahan basah yang dijemur lewat laporan HP yang belum disetujui tidak dikurangi; angka ini perkiraan.
+const kondisiM = () => $('#m-kondisi').value || 'kering';
+function stokBahan(id, kondisi = kondisiM()) {
+  const basah = kondisi === 'basah';
+  const s = (master?.[basah ? 'basah' : 'kering'] || []).find((x) => String(x.jenis_id) === String(id));
   let karung = s?.karung || 0; let berat = s?.kg || 0;
-  const sudah = master?.kering_hp || master?.dikenal || [];
+  const sudah = basah ? (master?.giling_hp || master?.dikenal || []) : (master?.kering_hp || master?.dikenal || []);
+  const jenisLapor = basah ? 'giling' : 'kering';
   for (const l of semuaLapor()) {
     if (l.isi?.versi !== 2 || !Array.isArray(l.isi.baris)) continue;
-    if (l.jenis === 'kering' && !sudah.includes(l.id)) {
+    if (l.jenis === jenisLapor && !sudah.includes(l.id)) {
       for (const b of l.isi.baris) if (String(b.jenis_id) === String(id)) { karung += Number(b.karung) || 0; berat += Number(b.kg) || 0; }
     } else if (l.jenis === 'muat' && !dikenal(l.id)) {
-      for (const b of l.isi.baris) if (String(b.jenis_id) === String(id)) { karung -= Number(b.karung) || 0; berat -= Number(b.kg) || 0; }
+      for (const b of l.isi.baris) if (String(b.jenis_id) === String(id) && (b.kondisi || 'kering') === kondisi) { karung -= Number(b.karung) || 0; berat -= Number(b.kg) || 0; }
     }
   }
-  return karung > 0 || s ? { karung, kg: bulat(berat) } : null;
+  return karung > 0 || s ? { karung, kg: bulat(berat), kg_karung: s?.kg_karung } : null;
 }
-const rataKarung = (id) => { const s = stokKering(id); return s && s.karung > 0 && s.kg > 0 ? s.kg / s.karung : 0; };
+const rataKarung = (id, kondisi = kondisiM()) => {
+  const s = stokBahan(id, kondisi);
+  if (kondisi === 'basah' && s?.kg_karung > 0) return s.kg_karung;
+  return s && s.karung > 0 && s.kg > 0 ? s.kg / s.karung : 0;
+};
 function infoStok() {
-  const id = $('#m-bahan').value; const s = stokKering(id);
-  const dimuat = daftar.m.filter((b) => String(b.jenis_id) === id).reduce((t, b) => t + b.karung, 0);
-  $('#m-stok').textContent = !id ? '' : s ? `Stok kering tercatat: ${s.karung.toLocaleString('id-ID')} karung (${kg(s.kg)})${dimuat ? `, sudah di daftar ${dimuat}` : ''}` : 'Belum ada data kering untuk bahan ini';
+  const id = $('#m-bahan').value; const kondisi = kondisiM(); const s = stokBahan(id, kondisi);
+  const dimuat = daftar.m.filter((b) => String(b.jenis_id) === id && b.kondisi === kondisi).reduce((t, b) => t + b.karung, 0);
+  const asumsiB = kondisi === 'basah' && s ? ` · asumsi ${kg(bulat(rataKarung(id, 'basah')))}/karung` : '';
+  $('#m-stok').textContent = !id ? '' : s ? `Stok ${kondisi} tercatat: ${s.karung.toLocaleString('id-ID')} karung (${kg(s.kg)})${asumsiB}${dimuat ? `, sudah di daftar ${dimuat}` : ''}`
+    : `Belum ada data ${kondisi === 'basah' ? 'selesai giling (basah)' : 'selesai jemur (kering)'} untuk bahan ini`;
 }
 function tambahMuat() {
   const id = $('#m-bahan').value; const n = angka($('#m-jumlah').value);
   if (!id) { pesan('Pilih nama bahan', 'kuning'); return false; }
   if (!(n > 0 && Number.isInteger(n))) { pesan('Jumlah karung harus bilangan bulat', 'kuning'); return false; }
-  if (daftar.m.some((b) => String(b.jenis_id) === id)) { pesan(`${namaBahan(id)} sudah ada di daftar. Hapus dulu barisnya bila ingin mengubah.`, 'kuning'); return false; }
-  const s = stokKering(id);
-  daftar.m.push({ jenis_id: Number(id), nama: namaBahan(id), karung: n, kg: bulat(rataKarung(id) * n), lebih: s ? n > s.karung : true });
+  const kondisi = kondisiM();
+  if (daftar.m.some((b) => String(b.jenis_id) === id && b.kondisi === kondisi)) { pesan(`${namaBahan(id)} ${kondisi} sudah ada di daftar. Hapus dulu barisnya bila ingin mengubah.`, 'kuning'); return false; }
+  const s = stokBahan(id, kondisi);
+  daftar.m.push({ jenis_id: Number(id), nama: namaBahan(id), kondisi, karung: n, kg: bulat(rataKarung(id, kondisi) * n), lebih: s ? n > s.karung : true });
   $('#m-bahan').value = ''; $('#m-jumlah').value = ''; infoStok(); hitungTotal('m'); tampilTabel('m');
   $('#pesan-lapor').hidden = true;
   return true;
@@ -215,7 +226,7 @@ function tampilTabel(k) {
   if (k === 'm') {
     el.innerHTML = `<table class="tabel-hasil">
       <thead><tr><th>Bahan</th><th class="kanan">Karung</th><th class="kanan">Perkiraan berat</th><th></th></tr></thead>
-      <tbody>${xs.map((b, i) => `<tr><td>${esc(b.nama)}${b.lebih ? '<div class="sub">melebihi stok kering tercatat</div>' : ''}</td>
+      <tbody>${xs.map((b, i) => `<tr><td>${esc(b.nama)} <span class="lencana-kondisi ${b.kondisi}">${b.kondisi}</span>${b.lebih ? `<div class="sub">melebihi stok ${b.kondisi} tercatat</div>` : ''}</td>
         <td class="kanan">${b.karung.toLocaleString('id-ID')}</td><td class="kanan">${kg(b.kg)}</td>
         <td class="kanan"><button type="button" class="tombol-teks" data-hapus-baris="${i}" aria-label="Hapus ${esc(b.nama)}">✕</button></td></tr>`).join('')}</tbody>
       <tfoot><tr><td>${xs.length} bahan</td><td class="kanan">${tot.karung.toLocaleString('id-ID')}</td><td class="kanan">${kg(bulat(tot.kg))}</td><td></td></tr></tfoot>
@@ -250,7 +261,7 @@ async function kirimLaporan(e, k) {
   const tanggal = $(`#${k}-tanggal`).value;
   if (!tanggal) { pesan('Isi tanggal', 'kuning'); return; }
   const isi = k === 'm'
-    ? { versi: 2, baris: daftar.m.map((b) => ({ jenis_id: b.jenis_id, nama: b.nama, karung: b.karung, kg: b.kg })), catatan: $('#m-catatan').value.trim() || null }
+    ? { versi: 2, baris: daftar.m.map((b) => ({ jenis_id: b.jenis_id, nama: b.nama, kondisi: b.kondisi, karung: b.karung, kg: b.kg })), catatan: $('#m-catatan').value.trim() || null }
     : { versi: 2, baris: daftar[k].slice() };
   const l = { id: idBaru(), jenis: JENIS[k], tanggal, isi };
   antri.push(l); simpan('gudang_antri', antri);
@@ -267,7 +278,7 @@ function uraian(l) {
   const judul = l.jenis === 'giling' ? 'Selesai giling (basah)' : l.jenis === 'kering' ? 'Selesai jemur (kering)' : l.jenis === 'muat' ? 'Pengiriman' : 'Mulai jemur';
   if (l.jenis === 'muat' && x.baris) {
     const n = x.baris.reduce((s, b) => s + b.karung, 0);
-    return `<strong>${judul}</strong> · ${n.toLocaleString('id-ID')} karung<div class="rinci">${x.baris.map((b) => `<div>${esc(b.nama || namaBahan(b.jenis_id))}: ${b.karung} krg${b.kg ? ` (± ${kg(b.kg)})` : ''}</div>`).join('')}${x.catatan ? `<div class="sub">Tertinggal: ${esc(x.catatan)}</div>` : ''}</div>`;
+    return `<strong>${judul}</strong> · ${n.toLocaleString('id-ID')} karung<div class="rinci">${x.baris.map((b) => `<div>${esc(b.nama || namaBahan(b.jenis_id))} (${esc(b.kondisi || 'kering')}): ${b.karung} krg${b.kg ? ` (± ${kg(b.kg)})` : ''}</div>`).join('')}${x.catatan ? `<div class="sub">Tertinggal: ${esc(x.catatan)}</div>` : ''}</div>`;
   }
   if (x.baris) {
     const tot = bulat(x.baris.reduce((s, b) => s + b.kg, 0));
@@ -322,6 +333,7 @@ function mulai() {
   kosongkanTimbang();
   $('#k-tambah-timbang').addEventListener('click', tambahTimbang);
   $('#m-bahan').addEventListener('change', () => { infoStok(); hitungTotal('m'); });
+  $('#m-kondisi').addEventListener('change', () => { infoStok(); hitungTotal('m'); });
   $('#m-jumlah').addEventListener('input', () => hitungTotal('m'));
   $('#m-jumlah').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tambah('m'); } });
   $('[data-tambah=m]').addEventListener('click', () => tambah('m'));

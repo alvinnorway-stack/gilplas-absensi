@@ -54,8 +54,9 @@
       </form>
       <form id="f-m" class="form-lapor" hidden>
         <div class="isian"><label for="m-tanggal">Tanggal muat</label><input id="m-tanggal" type="date" required></div>
-        <p class="sub">Recheck jumlah karung barang jadi (kering) yang termuat ke truk. Berat dihitung dari data timbangan selesai jemur.</p>
+        <p class="sub">Recheck jumlah karung barang jadi yang termuat ke truk. Kering: berat dari timbangan selesai jemur. Basah: berat dari asumsi per karung di laporan selesai giling.</p>
         <div class="kotak-isi">
+          <div class="isian"><label for="m-kondisi">Kondisi bahan jadi</label><select id="m-kondisi"><option value="kering">Kering (selesai jemur)</option><option value="basah">Basah (selesai giling)</option></select></div>
           <div class="isian"><label for="m-bahan">Nama bahan</label><select id="m-bahan"></select></div>
           <div class="ket-stok" id="m-stok"></div>
           <div class="isian"><label for="m-jumlah">Jumlah karung dimuat</label><input id="m-jumlah" type="text" inputmode="numeric" autocomplete="off"></div>
