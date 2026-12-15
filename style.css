@@ -120,3 +120,6 @@ textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #D6
 .foto-kecil.ok { border-color: #8FD3B6; } .foto-kecil.gagal { border-color: #F3B8B2; } .foto-kecil.gagal span { color: #912018; }
 .foto-kecil .hapus-foto { position: absolute; top: 2px; right: 2px; background: rgba(0,0,0,.55); color: #fff; border: 0; border-radius: 999px; width: 24px; height: 24px; font-size: 13px; }
 #pilih-lapor { grid-template-columns: repeat(2, 1fr); }
+.galeri .hapus-foto { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: #000a; color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
+.galeri figure:not(:has(img)) { display: flex; align-items: center; justify-content: center; }
+#hapus-tugas { display: block; margin-top: 4px; }

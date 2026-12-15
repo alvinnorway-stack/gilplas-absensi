@@ -42,7 +42,7 @@ async function muatTugas() {
   if (!atur.url) { el.innerHTML = '<div class="kosong">Isi alamat dan PIN di Pengaturan dulu.</div>'; return; }
   try {
     const j = await minta({ aksi: 'jemput' });
-    tugas = j.tugas; foto = j.foto.map((f) => ({ jemput_id: f.jemput_id, jenis: f.jenis, file_id: f.file_id }));
+    tugas = j.tugas.filter((t) => t.status !== 'dihapus'); foto = j.foto.map((f) => ({ jemput_id: f.jemput_id, jenis: f.jenis, file_id: f.file_id }));
     simpan('jemput_tugas', tugas); simpan('jemput_foto', foto);
   } catch (e) {
     if (!tugas.length) { el.innerHTML = `<div class="kosong">Gagal memuat tugas: ${esc(e.message)}</div>`; return; }
@@ -85,16 +85,44 @@ function tampilGaleri() {
   for (const jenis of ['barang', 'nota']) {
     const el = $(`#foto-${jenis}`);
     const terkirim = foto.filter((f) => String(f.jemput_id) === String(aktif.id) && f.jenis === jenis && !antri.some((a) => a.file_id === f.file_id));
+    const hapus = (fid) => (fid ? `<button type="button" class="hapus-foto" data-file="${esc(fid)}" aria-label="Hapus foto">×</button>` : '');
     el.innerHTML = antri.filter((f) => String(f.jemput_id) === String(aktif.id) && f.jenis === jenis).map((f) => `
-      <figure><img src="data:${f.mime};base64,${f.data}" alt="Foto ${jenis}">
+      <figure data-kunci="${esc(f.kunci)}"><img src="data:${f.mime};base64,${f.data}" alt="Foto ${jenis}">${f.status === 'ok' ? hapus(f.file_id) : ''}
         <figcaption class="${f.status === 'ok' ? 'ok' : f.status === 'gagal' ? 'gagal' : ''}">${f.status === 'ok' ? 'terkirim' : f.status === 'gagal' ? 'gagal, ketuk untuk ulang' : 'mengirim…'}</figcaption></figure>`).join('')
-      + terkirim.map(() => '<figure><figcaption class="ok">terkirim sebelumnya</figcaption></figure>').join('');
-    el.querySelectorAll('figure').forEach((fig, i) => fig.addEventListener('click', () => {
-      const f = antri.filter((x) => String(x.jemput_id) === String(aktif.id) && x.jenis === jenis)[i];
+      + terkirim.map((f) => `<figure>${hapus(f.file_id)}<figcaption class="ok">terkirim sebelumnya</figcaption></figure>`).join('');
+    el.querySelectorAll('figure[data-kunci]').forEach((fig) => fig.addEventListener('click', () => {
+      const f = antri.find((x) => x.kunci === fig.dataset.kunci);
       if (f && f.status === 'gagal') unggah(f);
     }));
+    el.querySelectorAll('.hapus-foto').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); hapusFoto(b.dataset.file); }));
   }
   tampilSinyal();
+}
+
+async function hapusFoto(fileId) {
+  if (!confirm('Hapus foto ini?')) return;
+  try {
+    await kirim({ aksi: 'jemput_hapus_foto', file_id: fileId });
+    foto = foto.filter((f) => f.file_id !== fileId); simpan('jemput_foto', foto);
+    antri = antri.filter((f) => f.file_id !== fileId);
+    pesan('Foto dihapus.', 'hijau');
+  } catch (e) { pesan(`Gagal menghapus: ${e.message}. Pastikan ada sinyal lalu ulangi.`, 'merah'); }
+  tampilGaleri();
+}
+
+async function hapusTugas() {
+  if (!aktif) return;
+  if (antri.some((f) => String(f.jemput_id) === String(aktif.id) && f.status !== 'ok')) { pesan('Tunggu foto selesai terkirim dulu.', 'kuning'); return; }
+  if (!confirm(`Hapus tugas jemput ${aktif.nomor} (${aktif.lapak}) beserta semua fotonya? Admin di laptop akan melihat tugas ini dibatalkan.`)) return;
+  const tombol = $('#hapus-tugas'); tombol.disabled = true;
+  try {
+    await kirim({ aksi: 'jemput_hapus', jemput_id: aktif.id });
+    const id = String(aktif.id);
+    tugas = tugas.filter((t) => String(t.id) !== id); foto = foto.filter((f) => String(f.jemput_id) !== id);
+    antri = antri.filter((f) => String(f.jemput_id) !== id);
+    simpan('jemput_tugas', tugas); simpan('jemput_foto', foto);
+    pindah('tugas');
+  } catch (e) { pesan(`Gagal menghapus: ${e.message}. Pastikan ada sinyal lalu ulangi.`, 'merah'); } finally { tombol.disabled = false; }
 }
 
 // Perkecil foto (sisi terpanjang 1600 px, JPEG) supaya cepat terkirim lewat sinyal lapak
@@ -182,6 +210,7 @@ function mulai() {
   document.querySelectorAll('input[type=file][data-jenis]').forEach((i) => i.addEventListener('change', pilihFoto));
   $('#selesai').addEventListener('click', selesai);
   $('#bagi-wa').addEventListener('click', bagiWa);
+  $('#hapus-tugas').addEventListener('click', hapusTugas);
   $('#atur-simpan').addEventListener('click', async () => {
     atur.url = $('#atur-url').value.trim(); atur.pin = $('#atur-pin').value.trim();
     simpan('atur', { ...ambil('atur', {}), ...atur });
