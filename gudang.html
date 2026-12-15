@@ -7,7 +7,7 @@
   <title>Gudang Gilplas</title>
   <link rel="manifest" href="manifest-gudang.json">
   <link rel="icon" href="ikon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
   <header>
@@ -112,7 +112,7 @@
       <h2>Pengaturan</h2>
       <p class="sub">Sama dengan HP absensi: alamat Apps Script dan PIN dari admin.</p>
       <div class="isian"><label for="atur-url">Alamat penghubung (Apps Script)</label><input id="atur-url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></div>
-      <div class="isian"><label for="atur-pin">PIN</label><input id="atur-pin" inputmode="numeric" autocomplete="off"></div>
+      <div class="isian"><label for="atur-pin">PIN</label><input id="atur-pin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <button type="button" id="atur-simpan" class="tombol utama penuh">Simpan dan muat data</button>
       <div id="pesan-atur" class="sub"></div>
     </section>
@@ -123,6 +123,6 @@
     <button type="button" data-hal="riwayat">Riwayat</button>
     <button type="button" data-hal="atur">Pengaturan</button>
   </nav>
-  <script type="module" src="gudang.js"></script>
+  <script type="module" src="gudang.js?v=18"></script>
 </body>
 </html>

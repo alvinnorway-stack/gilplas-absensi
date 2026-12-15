@@ -1,6 +1,6 @@
 // Simpan berkas aplikasi dan model wajah di HP supaya cepat dibuka dan tetap jalan saat sinyal lemah
-const VERSI = 'absensi-v17';
-const BERKAS = ['./', 'index.html', 'app.js', 'jemput.html', 'jemput.js', 'manifest-jemput.json', 'gudang.html', 'gudang.js', 'manifest-gudang.json', 'style.css', 'manifest.json', 'ikon.svg', 'lib/face-api.esm.js',
+const VERSI = 'absensi-v18';
+const BERKAS = ['./', 'index.html', 'app.js?v=18', 'jemput.html', 'jemput.js?v=18', 'manifest-jemput.json', 'gudang.html', 'gudang.js?v=18', 'manifest-gudang.json', 'style.css?v=18', 'manifest.json', 'ikon.svg', 'lib/face-api.esm.js',
   'model/tiny_face_detector_model-weights_manifest.json', 'model/tiny_face_detector_model.bin',
   'model/face_landmark_68_model-weights_manifest.json', 'model/face_landmark_68_model.bin',
   'model/face_recognition_model-weights_manifest.json', 'model/face_recognition_model.bin'];
