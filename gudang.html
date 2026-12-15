@@ -11,7 +11,7 @@
 </head>
 <body>
   <header>
-    <div><strong>Gudang Gilplas</strong><span class="sub">Lapor giling dan jemur</span></div>
+    <div><strong>Gudang Gilplas</strong><span class="sub">Lapor giling, jemur, kirim, timbang sortir</span></div>
     <span id="sinyal" class="lencana">memuat…</span>
   </header>
 
@@ -21,6 +21,7 @@
         <button type="button" data-jenis="giling" class="aktif">Selesai giling (basah)</button>
         <button type="button" data-jenis="kering">Selesai jemur (kering)</button>
         <button type="button" data-jenis="muat">Pengiriman</button>
+        <button type="button" data-jenis="sortir">Timbang sortir</button>
       </div>
 
       <form id="f-g" class="form-lapor">
@@ -82,6 +83,18 @@
         <div id="m-tabel"></div>
         <div class="isian"><label for="m-catatan">Catatan barang tertinggal (tidak muat)</label><textarea id="m-catatan" rows="2" placeholder="mis. gls 1 sisa 2 karung tidak muat"></textarea></div>
         <button class="tombol utama penuh">Kirim data pengiriman</button>
+      </form>
+      <form id="f-s" class="form-lapor" hidden>
+        <div class="isian"><label for="s-tanggal">Tanggal timbang</label><input id="s-tanggal" type="date" required></div>
+        <div class="kotak-isi">
+          <div class="isian"><label for="s-pekerja">Nama pekerja sortir</label><select id="s-pekerja"></select></div>
+          <div class="isian"><label for="s-bahan">Jenis hasil sortir</label><select id="s-bahan"></select></div>
+          <div class="isian"><label for="s-kg">Berat timbang (kg)</label><input id="s-kg" type="text" inputmode="decimal" autocomplete="off" placeholder="mis. 85,5"></div>
+          <button type="button" class="tombol penuh" data-tambah="s">+ Tambah ke daftar</button>
+        </div>
+        <p class="sub">Satu laporan untuk satu pekerja. Timbangan seminggu dijumlah otomatis di payroll sortir laptop.</p>
+        <div id="s-tabel"></div>
+        <button class="tombol utama penuh">Kirim timbangan sortir</button>
       </form>
       <div id="pesan-lapor" class="status" hidden></div>
 

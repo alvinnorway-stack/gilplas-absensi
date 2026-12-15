@@ -119,3 +119,4 @@ textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #D6
 .foto-kecil span { display: block; font-size: 11px; padding: 2px 4px; text-align: center; }
 .foto-kecil.ok { border-color: #8FD3B6; } .foto-kecil.gagal { border-color: #F3B8B2; } .foto-kecil.gagal span { color: #912018; }
 .foto-kecil .hapus-foto { position: absolute; top: 2px; right: 2px; background: rgba(0,0,0,.55); color: #fff; border: 0; border-radius: 999px; width: 24px; height: 24px; font-size: 13px; }
+#pilih-lapor { grid-template-columns: repeat(2, 1fr); }

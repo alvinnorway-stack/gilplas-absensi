@@ -1,4 +1,5 @@
-// Gudang Gilplas: HP kepala gudang. Dua laporan harian:
+// Gudang Gilplas: HP kepala gudang. Laporan: selesai giling, selesai jemur, pengiriman, dan timbang sortir per pekerja.
+// Dua laporan harian utama:
 //   Selesai giling (basah) dan Selesai jemur (kering).
 // Tiap laporan berisi beberapa baris bahan.
 //   Giling: nama bahan, asumsi berat per karung, jumlah karung (total = asumsi x jumlah).
@@ -17,15 +18,15 @@ const kg = (n) => `${Number(n).toLocaleString('id-ID', { maximumFractionDigits: 
 const angka = (t) => Number(String(t ?? '').trim().replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
 const bulat = (x) => Math.round(x * 100) / 100;
 const idBaru = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-const NAMA = { g: 'selesai giling', k: 'selesai jemur', m: 'pengiriman' };
-const JENIS = { g: 'giling', k: 'kering', m: 'muat' };
+const NAMA = { g: 'selesai giling', k: 'selesai jemur', m: 'pengiriman', s: 'timbang sortir' };
+const JENIS = { g: 'giling', k: 'kering', m: 'muat', s: 'sortir' };
 
 const atur = ambil('atur', { url: '', pin: '' });
 let master = ambil('gudang_master', null);
 let lapor = ambil('gudang_lapor', []); // dari Google Sheet
 let antri = ambil('gudang_antri', []); // belum terkirim: { id, jenis, tanggal, isi }
 const asumsi = ambil('gudang_asumsi', { g: {}, k: {} }); // asumsi berat per karung terakhir per bahan
-const daftar = { g: [], k: [], m: [] }; // baris yang sudah ditambah, belum dikirim
+const daftar = { g: [], k: [], m: [], s: [] }; // baris yang sudah ditambah, belum dikirim
 
 async function minta(params) {
   const u = new URL(atur.url);
@@ -89,6 +90,34 @@ function isiPilihan() {
     el.value = pilih;
   }
   if (master) isiBuyer();
+  isiSortir();
+}
+
+// ---------- Timbang sortir (per pekerja, ditarik ke payroll sortir di laptop) ----------
+const pekerjaSortir = () => master?.sortir_pekerja || [];
+const pekerjaDipilih = () => pekerjaSortir().find((x) => String(x.kode) === $('#s-pekerja').value) || null;
+const jenisSortir = () => { const p = pekerjaDipilih(); return p ? (master?.sortir_jenis?.[p.kelompok] || []) : []; };
+function isiSortir() {
+  const elP = $('#s-pekerja'); const pilihP = elP.value;
+  if (!pekerjaSortir().length) elP.innerHTML = '<option value="">Belum ada data pekerja sortir. Minta admin menekan "Kirim ke HP gudang" di laptop.</option>';
+  else elP.innerHTML = `<option value="">— pilih pekerja —</option>${pekerjaSortir().map((x) => `<option value="${esc(x.kode)}">${esc(x.nama)}${x.kelompok === 'sortir_impek' ? ' (impek)' : ''}</option>`).join('')}`;
+  elP.value = pilihP;
+  elP.disabled = daftar.s.length > 0;
+  const elB = $('#s-bahan'); const pilihB = elB.value;
+  elB.innerHTML = pekerjaDipilih() ? `<option value="">— pilih jenis —</option>${jenisSortir().map((x) => `<option value="${esc(x.id)}">${esc(x.nama)}</option>`).join('')}` : '<option value="">Pilih pekerja dulu</option>';
+  elB.value = pilihB;
+}
+function tambahSortir() {
+  const p = pekerjaDipilih(); const id = $('#s-bahan').value; const n = angka($('#s-kg').value);
+  if (!p) { pesan('Pilih nama pekerja', 'kuning'); return false; }
+  if (!id) { pesan('Pilih jenis hasil sortir', 'kuning'); return false; }
+  if (!(n > 0 && n <= 2000)) { pesan('Berat timbang harus antara 0 dan 2.000 kg', 'kuning'); return false; }
+  const nama = jenisSortir().find((x) => String(x.id) === id)?.nama || '?';
+  const ada = daftar.s.find((b) => String(b.jenis_id) === id);
+  if (ada) ada.kg = bulat(ada.kg + n); else daftar.s.push({ jenis_id: Number(id), nama, kg: bulat(n) });
+  $('#s-bahan').value = ''; $('#s-kg').value = '';
+  isiSortir(); tampilTabel('s'); $('#pesan-lapor').hidden = true;
+  return true;
 }
 
 // ---------- Isian per bahan ----------
@@ -305,6 +334,7 @@ function tambahKering() {
   return true;
 }
 function tambah(k) {
+  if (k === 's') return tambahSortir();
   if (k === 'k') return tambahKering();
   if (k === 'm') return tambahMuat();
   const id = $(`#${k}-bahan`).value;
@@ -329,7 +359,17 @@ function tampilTabel(k) {
   const xs = daftar[k];
   const el = $(`#${k}-tabel`);
   if (!xs.length) { el.innerHTML = ''; return; }
-  const tot = xs.reduce((s, b) => ({ karung: s.karung + b.karung, kg: s.kg + b.kg }), { karung: 0, kg: 0 });
+  const tot = xs.reduce((s, b) => ({ karung: s.karung + (b.karung || 0), kg: s.kg + b.kg }), { karung: 0, kg: 0 });
+  if (k === 's') {
+    el.innerHTML = `<table class="tabel-hasil">
+      <thead><tr><th>Jenis</th><th class="kanan">Berat</th><th></th></tr></thead>
+      <tbody>${xs.map((b, i) => `<tr><td>${esc(b.nama)}</td><td class="kanan">${kg(b.kg)}</td>
+        <td class="kanan"><button type="button" class="tombol-teks" data-hapus-baris="${i}" aria-label="Hapus ${esc(b.nama)}">✕</button></td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>${esc(pekerjaDipilih()?.nama || '')} · ${xs.length} jenis</td><td class="kanan">${kg(bulat(tot.kg))}</td><td></td></tr></tfoot>
+    </table>`;
+    el.querySelectorAll('[data-hapus-baris]').forEach((b) => b.addEventListener('click', () => { xs.splice(Number(b.dataset.hapusBaris), 1); tampilTabel(k); isiSortir(); }));
+    return;
+  }
   if (k === 'm') {
     el.innerHTML = `<table class="tabel-hasil">
       <thead><tr><th>Bahan</th><th class="kanan">Karung</th><th class="kanan">Perkiraan berat</th><th></th></tr></thead>
@@ -362,7 +402,7 @@ function pesan(t, w = '') { const p = $('#pesan-lapor'); p.hidden = false; p.tex
 async function kirimLaporan(e, k) {
   e.preventDefault();
   // Isian yang sudah terisi lengkap tapi belum ditambah ikut dimasukkan
-  const belumDitambah = k === 'k' ? $('#k-bahan').value && bacaTimbang().length : k === 'm' ? $('#m-bahan').value && $('#m-jumlah').value : $(`#${k}-bahan`).value && $(`#${k}-perkarung`).value && $(`#${k}-jumlah`).value;
+  const belumDitambah = k === 's' ? $('#s-bahan').value && $('#s-kg').value : k === 'k' ? $('#k-bahan').value && bacaTimbang().length : k === 'm' ? $('#m-bahan').value && $('#m-jumlah').value : $(`#${k}-bahan`).value && $(`#${k}-perkarung`).value && $(`#${k}-jumlah`).value;
   if (belumDitambah && !tambah(k)) return;
   if (!daftar[k].length) { pesan('Tambahkan minimal satu bahan ke daftar', 'kuning'); return; }
   const tanggal = $(`#${k}-tanggal`).value;
@@ -375,7 +415,10 @@ async function kirimLaporan(e, k) {
     const kurang = [['ktp', 'KTP sopir'], ['surat', 'surat kendaraan'], ['kendaraan', 'kendaraan']].filter(([j]) => !fotoM.some((f) => f.jenis === j)).map(([, n]) => n);
     if (kurang.length && !confirm(`Belum ada foto ${kurang.join(', ')}. Tetap kirim?`)) return;
   }
-  const isi = k === 'm'
+  const pekerja = k === 's' ? pekerjaDipilih() : null;
+  const isi = k === 's'
+    ? { versi: 2, kode: pekerja.kode, nama: pekerja.nama, kelompok: pekerja.kelompok, baris: daftar.s.map((b) => ({ jenis_id: b.jenis_id, nama: b.nama, kg: b.kg })) }
+    : k === 'm'
     ? { versi: 2, baris: daftar.m.map((b) => ({ jenis_id: b.jenis_id, nama: b.nama, kondisi: b.kondisi, karung: b.karung, kg: b.kg })), catatan: $('#m-catatan').value.trim() || null,
       buyer_id: Number($('#m-buyer').value), buyer: $('#m-buyer').selectedOptions[0]?.textContent || '', alamat: $('#m-alamat').value.trim() || null,
       no_polisi: $('#m-nopol').value.trim().toUpperCase(), sopir: $('#m-sopir').value.trim(),
@@ -385,6 +428,7 @@ async function kirimLaporan(e, k) {
   antri.push(l); simpan('gudang_antri', antri);
   daftar[k] = []; tampilTabel(k);
   if (k === 'm') { $('#m-catatan').value = ''; kosongkanTruk(); infoStok(); }
+  if (k === 's') { $('#s-pekerja').value = ''; isiSortir(); }
   await kirimAntri();
   pesan(antri.some((x) => x.id === l.id) ? 'Tersimpan di HP, akan terkirim otomatis saat ada sinyal.' : `Laporan ${NAMA[k]} terkirim. Admin akan menyetujui di laptop.`, antri.length ? 'kuning' : 'hijau');
   tampilRiwayat();
@@ -393,6 +437,10 @@ async function kirimLaporan(e, k) {
 // ---------- Riwayat ----------
 function uraian(l) {
   const x = l.isi || {};
+  if (l.jenis === 'sortir' && x.baris) {
+    const t = bulat(x.baris.reduce((s, b) => s + (Number(b.kg) || 0), 0));
+    return `<strong>Timbang sortir</strong> · ${esc(x.nama || x.kode)} · ${kg(t)}<div class="rinci">${x.baris.map((b) => `<div>${esc(b.nama)}: ${kg(b.kg)}</div>`).join('')}</div>`;
+  }
   const judul = l.jenis === 'giling' ? 'Selesai giling (basah)' : l.jenis === 'kering' ? 'Selesai jemur (kering)' : l.jenis === 'muat' ? 'Pengiriman' : 'Mulai jemur';
   if (l.jenis === 'muat' && x.baris) {
     const n = x.baris.reduce((s, b) => s + (b.karung || 0), 0); const t = bulat(x.baris.reduce((s, b) => s + (b.kg || 0), 0));
@@ -411,7 +459,7 @@ function kartuLapor(l) {
   const belum = antri.some((a) => a.id === l.id);
   const masuk = dikenal(l.id);
   return `<div class="kartu-orang lapor">
-    <div class="nama"><strong>${esc(tgl(l.tanggal))}</strong><span class="chip ${masuk ? 'ok' : ''}">${belum ? 'belum terkirim' : masuk ? 'sudah masuk SI' : 'menunggu admin'}</span></div>
+    <div class="nama"><strong>${esc(tgl(l.tanggal))}</strong><span class="chip ${masuk ? 'ok' : ''}">${belum ? 'belum terkirim' : masuk ? (l.jenis === 'sortir' ? 'sudah masuk payroll' : 'sudah masuk SI') : 'menunggu admin'}</span></div>
     <div class="ket">${uraian(l)}</div>
     ${masuk ? '' : `<button type="button" class="tombol-teks" data-hapus="${esc(l.id)}">Hapus laporan ini</button>`}
   </div>`;
@@ -435,7 +483,7 @@ async function hapus(id) {
 
 function pilihLapor(jenis) {
   document.querySelectorAll('#pilih-lapor button').forEach((b) => b.classList.toggle('aktif', b.dataset.jenis === jenis));
-  $('#f-g').hidden = jenis !== 'giling'; $('#f-k').hidden = jenis !== 'kering'; $('#f-m').hidden = jenis !== 'muat';
+  $('#f-g').hidden = jenis !== 'giling'; $('#f-k').hidden = jenis !== 'kering'; $('#f-m').hidden = jenis !== 'muat'; $('#f-s').hidden = jenis !== 'sortir';
   $('#pesan-lapor').hidden = true;
 }
 function pindah(hal) {
@@ -445,7 +493,7 @@ function pindah(hal) {
 }
 
 function mulai() {
-  ['#g-tanggal', '#k-tanggal', '#m-tanggal'].forEach((s) => { $(s).value = hariIni(); $(s).max = hariIni(); });
+  ['#g-tanggal', '#k-tanggal', '#m-tanggal', '#s-tanggal'].forEach((s) => { $(s).value = hariIni(); $(s).max = hariIni(); });
   $('#atur-url').value = atur.url || ''; $('#atur-pin').value = atur.pin || '';
   document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => { pindah(b.dataset.hal); if (b.dataset.hal !== 'atur') muat(); }));
   document.querySelectorAll('#pilih-lapor button').forEach((b) => b.addEventListener('click', () => pilihLapor(b.dataset.jenis)));
@@ -468,6 +516,10 @@ function mulai() {
     $(`[data-tambah=${k}]`).addEventListener('click', () => tambah(k));
     $(`#f-${k}`).addEventListener('submit', (e) => kirimLaporan(e, k));
   }
+  $('#s-pekerja').addEventListener('change', () => { $('#s-bahan').value = ''; isiSortir(); });
+  $('#s-kg').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tambah('s'); } });
+  $('[data-tambah=s]').addEventListener('click', () => tambah('s'));
+  $('#f-s').addEventListener('submit', (e) => kirimLaporan(e, 's'));
   $('#muat').addEventListener('click', muat);
   $('#atur-simpan').addEventListener('click', async () => {
     atur.url = $('#atur-url').value.trim(); atur.pin = $('#atur-pin').value.trim();
@@ -478,7 +530,7 @@ function mulai() {
   });
   window.addEventListener('online', () => { kirimAntri().then(tampilRiwayat); });
   window.addEventListener('offline', tampilSinyal);
-  window.addEventListener('beforeunload', (e) => { if (daftar.g.length || daftar.k.length || daftar.m.length || bacaTimbang().length) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => { if (daftar.g.length || daftar.k.length || daftar.m.length || daftar.s.length || bacaTimbang().length) e.preventDefault(); });
   isiPilihan(); tampilRiwayat(); tampilSinyal();
   if (atur.url) muat(); else pindah('atur');
 }
