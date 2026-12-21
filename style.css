@@ -125,3 +125,4 @@ textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #D6
 #hapus-tugas { display: block; margin-top: 4px; }
 .isian small.ket { display: block; color: #667085; font-size: 13px; margin-top: 4px; }
 .isian input[readonly] { background: #F2F4F3; color: #475467; }
+.ket-muat { color: #667085; font-size: 13px; margin: 0 0 8px; }

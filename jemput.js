@@ -68,14 +68,18 @@ function tampilSinyal() {
 async function muatTugas() {
   const el = $('#daftar-tugas');
   if (!atur.url) { el.innerHTML = '<div class="kosong">Isi alamat dan PIN di Pengaturan dulu.</div>'; return; }
+  el.innerHTML = '<div class="kosong">Memuat tugas…</div>';
   try {
     const j = await minta({ aksi: 'jemput' });
     tugas = j.tugas.filter((t) => t.status !== 'dihapus'); foto = j.foto.map((f) => ({ jemput_id: f.jemput_id, jenis: f.jenis, file_id: f.file_id }));
     simpan('jemput_tugas', tugas); simpan('jemput_foto', foto);
+    tampilTugas();
+    el.insertAdjacentHTML('afterbegin', `<div class="ket-muat">Dimuat ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} · ${tugas.length} tugas</div>`);
   } catch (e) {
-    if (!tugas.length) { el.innerHTML = `<div class="kosong">Gagal memuat tugas: ${esc(e.message)}</div>`; return; }
+    // Galat selalu ditampilkan, juga bila masih ada daftar lama di HP, supaya kru tahu daftarnya belum terbaru
+    tampilTugas();
+    el.insertAdjacentHTML('afterbegin', `<div class="pesan merah">Gagal memuat tugas terbaru: ${esc(e.message)}${tugas.length ? '. Daftar di bawah adalah data lama di HP ini.' : ''}</div>`);
   }
-  tampilTugas();
 }
 
 function hitungFoto(id, jenis) {
