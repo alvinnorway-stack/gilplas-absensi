@@ -123,3 +123,5 @@ textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #D6
 .galeri .hapus-foto { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: #000a; color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
 .galeri figure:not(:has(img)) { display: flex; align-items: center; justify-content: center; }
 #hapus-tugas { display: block; margin-top: 4px; }
+.isian small.ket { display: block; color: #667085; font-size: 13px; margin-top: 4px; }
+.isian input[readonly] { background: #F2F4F3; color: #475467; }

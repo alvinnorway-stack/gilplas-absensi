@@ -7,7 +7,7 @@
   <title>Absensi Gilplas</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="ikon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
   <header>
@@ -72,7 +72,7 @@
     <!-- Pengaturan -->
     <section id="hal-atur" class="hal" hidden>
       <h2>Pengaturan</h2>
-      <div class="isian"><label for="atur-url">Alamat penghubung (Apps Script)</label><input id="atur-url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></div>
+      <div class="isian"><label for="atur-url">Alamat penghubung (Apps Script)</label><input id="atur-url" placeholder="diisi otomatis dari link admin" autocomplete="off"><small id="ket-url" class="ket"></small></div>
       <div class="isian"><label for="atur-pin">PIN</label><input id="atur-pin" type="password" autocomplete="off"></div>
       <div class="isian"><label for="atur-ambang">Ketelitian pengenalan</label>
         <select id="atur-ambang"><option value="0.45">Ketat (0,45)</option><option value="0.5" selected>Normal (0,50)</option><option value="0.55">Longgar (0,55)</option></select></div>
@@ -90,6 +90,6 @@
     <button type="button" data-hal="wajah">Wajah</button>
     <button type="button" data-hal="atur">Pengaturan</button>
   </nav>
-  <script type="module" src="app.js?v=18"></script>
+  <script type="module" src="app.js?v=19"></script>
 </body>
 </html>

@@ -10,12 +10,37 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 // Pengaturan dipakai bersama halaman absensi (alamat situs sama)
 const atur = ambil('atur', { url: '', pin: '' });
+
+// Link pengaturan dari admin (dibuat di SI laptop): ...#atur=<alamat Apps Script dalam base64>.
+// Alamat disimpan di HP ini untuk semua halaman (absensi, gudang, jemput); pengguna cukup mengisi PIN.
+const POLA_URL = /^https:\/\/script\.google\.com\/.+\/exec$/;
+(() => {
+  const m = location.hash.match(/[#&]atur=([^&]+)/);
+  if (!m) return;
+  try {
+    const u = atob(decodeURIComponent(m[1]).replace(/-/g, '+').replace(/_/g, '/')).trim();
+    if (POLA_URL.test(u)) { atur.url = u; atur.dariAdmin = true; simpan('atur', { ...ambil('atur', {}), url: u, dariAdmin: true }); }
+  } catch { /* link rusak: biarkan pengaturan lama */ }
+  history.replaceState(null, '', location.pathname + location.search);
+})();
+function cekAlamat() {
+  if (!POLA_URL.test(String(atur.url || ''))) throw new Error('Alamat penghubung belum diatur. Buka link pengaturan dari admin dulu.');
+}
+function tampilAlamat() {
+  const i = $('#atur-url');
+  i.value = atur.url || '';
+  const kunci = POLA_URL.test(String(atur.url || ''));
+  i.readOnly = kunci;
+  const k = $('#ket-url');
+  if (k) k.textContent = kunci ? 'Sudah diatur admin. Untuk mengganti, buka link pengaturan baru dari admin.' : 'Belum diatur. Buka link pengaturan dari admin (dibagikan dari SI Gilplas di laptop).';
+}
 let tugas = ambil('jemput_tugas', []);
 let foto = ambil('jemput_foto', []); // { jemput_id, jenis, file_id }
 let antri = []; // foto yang belum terkirim di sesi ini: { kunci, jemput_id, jenis, data, mime, status }
 let aktif = null;
 
 async function minta(params) {
+  cekAlamat();
   const u = new URL(atur.url);
   Object.entries({ ...params, pin: atur.pin }).forEach(([k, v]) => u.searchParams.set(k, v));
   const j = await (await fetch(u, { redirect: 'follow' })).json();
@@ -23,6 +48,7 @@ async function minta(params) {
   return j;
 }
 async function kirim(isi) {
+  cekAlamat();
   const j = await (await fetch(atur.url, { method: 'POST', body: JSON.stringify({ ...isi, pin: atur.pin }), redirect: 'follow' })).json();
   if (!j.ok) throw new Error(j.galat || 'Gagal');
   return j;
@@ -203,7 +229,7 @@ function pindah(hal) {
 }
 
 function mulai() {
-  $('#atur-url').value = atur.url || ''; $('#atur-pin').value = atur.pin || '';
+  tampilAlamat(); $('#atur-pin').value = atur.pin || '';
   document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => (b.dataset.hal === 'tugas' ? (pindah('tugas'), muatTugas()) : pindah(b.dataset.hal))));
   $('#kembali').addEventListener('click', () => { pindah('tugas'); muatTugas(); });
   $('#muat-tugas').addEventListener('click', muatTugas);

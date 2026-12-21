@@ -12,6 +12,30 @@ const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const tglPanjang = (t) => { const d = new Date(`${t}T00:00:00`); return `${HARI[d.getDay()]}, ${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`; };
 
 const atur = ambil('atur', { url: '', pin: '', ambang: 0.5, kedip: true });
+
+// Link pengaturan dari admin (dibuat di SI laptop): ...#atur=<alamat Apps Script dalam base64>.
+// Alamat disimpan di HP ini untuk semua halaman (absensi, gudang, jemput); pengguna cukup mengisi PIN.
+const POLA_URL = /^https:\/\/script\.google\.com\/.+\/exec$/;
+(() => {
+  const m = location.hash.match(/[#&]atur=([^&]+)/);
+  if (!m) return;
+  try {
+    const u = atob(decodeURIComponent(m[1]).replace(/-/g, '+').replace(/_/g, '/')).trim();
+    if (POLA_URL.test(u)) { atur.url = u; atur.dariAdmin = true; simpan('atur', { ...ambil('atur', {}), url: u, dariAdmin: true }); }
+  } catch { /* link rusak: biarkan pengaturan lama */ }
+  history.replaceState(null, '', location.pathname + location.search);
+})();
+function cekAlamat() {
+  if (!POLA_URL.test(String(atur.url || ''))) throw new Error('Alamat penghubung belum diatur. Buka link pengaturan dari admin dulu.');
+}
+function tampilAlamat() {
+  const i = $('#atur-url');
+  i.value = atur.url || '';
+  const kunci = POLA_URL.test(String(atur.url || ''));
+  i.readOnly = kunci;
+  const k = $('#ket-url');
+  if (k) k.textContent = kunci ? 'Sudah diatur admin. Untuk mengganti, buka link pengaturan baru dari admin.' : 'Belum diatur. Buka link pengaturan dari admin (dibagikan dari SI Gilplas di laptop).';
+}
 let data = ambil('data', { karyawan: [], peran: [], wajah: [], absensi: [] });
 let antrian = ambil('antrian', []);
 let modelSiap = false;
@@ -21,6 +45,7 @@ let halaman = 'absen';
 
 // ---------- Koneksi ke Apps Script ----------
 async function minta(params) {
+  cekAlamat();
   const u = new URL(atur.url);
   Object.entries({ ...params, pin: atur.pin }).forEach(([k, v]) => u.searchParams.set(k, v));
   const r = await fetch(u, { redirect: 'follow' });
@@ -30,6 +55,7 @@ async function minta(params) {
 }
 async function kirim(isi) {
   // text/plain supaya tidak perlu preflight CORS ke Apps Script
+  cekAlamat();
   const r = await fetch(atur.url, { method: 'POST', body: JSON.stringify({ ...isi, pin: atur.pin }), redirect: 'follow' });
   const j = await r.json();
   if (!j.ok) throw new Error(j.galat || 'Gagal');
@@ -340,7 +366,7 @@ async function pindah(h) {
 async function mulai() {
   $('#tanggal').textContent = tglPanjang(tanggalIni());
   $('#tgl-peran').value = tanggalIni();
-  $('#atur-url').value = atur.url; $('#atur-pin').value = atur.pin; $('#atur-ambang').value = String(atur.ambang); $('#atur-kedip').checked = !!atur.kedip;
+  tampilAlamat(); $('#atur-pin').value = atur.pin; $('#atur-ambang').value = String(atur.ambang); $('#atur-kedip').checked = !!atur.kedip;
   document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => pindah(b.dataset.hal)));
   document.querySelectorAll('.pilih-jenis button').forEach((b) => b.addEventListener('click', () => {
     jenisAbsen = b.dataset.jenis;
