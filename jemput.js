@@ -127,6 +127,9 @@ function tampilGaleri() {
       if (f && f.status === 'gagal') unggah(f);
     }));
     el.querySelectorAll('.hapus-foto').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); hapusFoto(b.dataset.file); }));
+    const n = el.querySelectorAll('figure').length;
+    $(`#n-${jenis}`).textContent = n ? `(${n} foto)` : '';
+    el.closest('.hal').querySelectorAll(`label.tombol input[data-jenis=${jenis}][capture]`).forEach((i) => { i.parentElement.firstChild.textContent = n ? 'Tambah foto (kamera)' : 'Foto dengan kamera'; });
   }
   tampilSinyal();
 }

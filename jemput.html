@@ -7,7 +7,7 @@
   <title>Jemput Gilplas</title>
   <link rel="manifest" href="manifest-jemput.json">
   <link rel="icon" href="ikon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=21">
+  <link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
   <header>
@@ -31,14 +31,20 @@
       <button type="button" id="kembali" class="tombol-teks">← Semua tugas</button>
       <div id="info-tugas" class="kartu-orang"></div>
 
-      <h3>1. Foto barang yang diangkut</h3>
+      <h3>1. Foto barang yang diangkut <span id="n-barang" class="sub"></span></h3>
       <div id="foto-barang" class="galeri"></div>
-      <label class="tombol penuh">Ambil foto barang<input type="file" accept="image/*" capture="environment" multiple hidden data-jenis="barang"></label>
+      <div class="dua-tombol">
+        <label class="tombol">Foto dengan kamera<input type="file" accept="image/*" capture="environment" hidden data-jenis="barang"></label>
+        <label class="tombol">Pilih dari galeri<input type="file" accept="image/*" multiple hidden data-jenis="barang"></label>
+      </div>
 
-      <h3>2. Foto nota timbang lapak</h3>
-      <p class="sub">Seluruh kertas masuk foto, tulisan jelas dan tidak silau. Contoh baris: 86 − 16.</p>
+      <h3>2. Foto nota timbang lapak <span id="n-nota" class="sub"></span></h3>
+      <p class="sub">Nota lebih dari satu lembar? Foto tiap lembar, boleh beberapa foto. Seluruh kertas masuk foto, tulisan jelas dan tidak silau. Contoh baris: 86 − 16.</p>
       <div id="foto-nota" class="galeri"></div>
-      <label class="tombol penuh">Ambil foto nota timbang<input type="file" accept="image/*" capture="environment" multiple hidden data-jenis="nota"></label>
+      <div class="dua-tombol">
+        <label class="tombol">Foto dengan kamera<input type="file" accept="image/*" capture="environment" hidden data-jenis="nota"></label>
+        <label class="tombol">Pilih dari galeri<input type="file" accept="image/*" multiple hidden data-jenis="nota"></label>
+      </div>
 
       <h3>3. Catatan (boleh kosong)</h3>
       <textarea id="catatan-kru" rows="2" placeholder="mis. barang basah, sebagian belum ditimbang"></textarea>
@@ -64,6 +70,6 @@
     <button type="button" data-hal="tugas" class="aktif">Tugas</button>
     <button type="button" data-hal="atur">Pengaturan</button>
   </nav>
-  <script type="module" src="jemput.js?v=21"></script>
+  <script type="module" src="jemput.js?v=22"></script>
 </body>
 </html>
