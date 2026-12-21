@@ -11,14 +11,16 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // Pengaturan dipakai bersama halaman absensi (alamat situs sama)
 const atur = ambil('atur', { url: '', pin: '' });
 
-// Link pengaturan dari admin (dibuat di SI laptop): ...#atur=<alamat Apps Script dalam base64>.
+// Link pengaturan dari admin (dibuat di SI laptop): ...#k=<ID deployment Apps Script>.
 // Alamat disimpan di HP ini untuk semua halaman (absensi, gudang, jemput); pengguna cukup mengisi PIN.
 const POLA_URL = /^https:\/\/script\.google\.com\/.+\/exec$/;
 (() => {
+  // Bentuk pendek: #k=<ID deployment Apps Script>; bentuk lama: #atur=<alamat lengkap dalam base64>
+  const pendek = location.hash.match(/[#&]k=([A-Za-z0-9_-]{20,})/);
   const m = location.hash.match(/[#&]atur=([^&]+)/);
-  if (!m) return;
+  if (!pendek && !m) return;
   try {
-    const u = atob(decodeURIComponent(m[1]).replace(/-/g, '+').replace(/_/g, '/')).trim();
+    const u = pendek ? `https://script.google.com/macros/s/${pendek[1]}/exec` : atob(decodeURIComponent(m[1]).replace(/-/g, '+').replace(/_/g, '/')).trim();
     if (POLA_URL.test(u)) { atur.url = u; atur.dariAdmin = true; simpan('atur', { ...ambil('atur', {}), url: u, dariAdmin: true }); }
   } catch { /* link rusak: biarkan pengaturan lama */ }
   history.replaceState(null, '', location.pathname + location.search);
