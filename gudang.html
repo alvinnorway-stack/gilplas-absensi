@@ -7,7 +7,7 @@
   <title>Gudang Gilplas</title>
   <link rel="manifest" href="manifest-gudang.json">
   <link rel="icon" href="ikon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
   <header>
@@ -108,8 +108,22 @@
           <p class="sub" id="t-ket-jemput">Timbang ulang semua barang dari truk jemput. Berat dari lapak sengaja tidak ditampilkan.</p>
         </div>
         <div class="kotak-isi" id="t-kotak-datang" hidden>
-          <div class="isian"><label for="t-lapak">Nama supplier / lapak (ketik untuk mencari)</label><input id="t-lapak" list="t-daftar-lapak" autocomplete="off"><datalist id="t-daftar-lapak"></datalist><small id="t-ket-lapak" class="ket"></small></div>
-          <div class="isian" id="t-isian-hp" hidden><label for="t-hp">No. HP supplier baru</label><input id="t-hp" type="tel" autocomplete="off"></div>
+          <div class="isian"><label for="t-status-sup">Supplier</label><select id="t-status-sup"><option value="lama">Supplier terdaftar</option><option value="baru">Supplier baru</option></select></div>
+          <div id="t-sup-lama">
+            <div class="isian"><label for="t-sup">Nama supplier</label><select id="t-sup"></select></div>
+          </div>
+          <div id="t-sup-baru" hidden>
+            <p class="sub">Data supplier baru dikirim ke admin untuk dikonfirmasi. Penimbangan tetap bisa dikirim tanpa menunggu konfirmasi.</p>
+            <div class="isian"><label for="sb-nama">Nama supplier *</label><input id="sb-nama" autocomplete="off"></div>
+            <div class="isian"><label for="sb-kota">Kota</label><input id="sb-kota" autocomplete="off"></div>
+            <div class="isian"><label for="sb-alamat">Alamat</label><input id="sb-alamat" autocomplete="off"></div>
+            <div class="isian"><label for="sb-jenis">Jenis pengepul</label><select id="sb-jenis"><option value="">— pilih —</option><option>Lapak</option><option>Pengumpul</option><option>Pengolah</option><option>Penampung</option><option>Becak</option><option>Perusahaan</option><option>Kafe</option></select></div>
+            <div class="dua">
+              <div class="isian"><label for="sb-bank">Bank</label><input id="sb-bank" autocomplete="off" placeholder="mis. BRI"></div>
+              <div class="isian"><label for="sb-rekening">No. rekening</label><input id="sb-rekening" inputmode="numeric" autocomplete="off"></div>
+            </div>
+            <div class="isian"><label for="sb-hp">No. HP</label><input id="sb-hp" type="tel" autocomplete="off"></div>
+          </div>
         </div>
         <div class="kotak-isi">
           <div class="isian"><label for="t-bahan">Nama barang</label><select id="t-bahan"></select></div>
@@ -156,6 +170,6 @@
     <button type="button" data-hal="riwayat">Riwayat</button>
     <button type="button" data-hal="atur">Pengaturan</button>
   </nav>
-  <script type="module" src="gudang.js?v=23"></script>
+  <script type="module" src="gudang.js?v=24"></script>
 </body>
 </html>
