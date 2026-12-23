@@ -1,4 +1,5 @@
-// Gudang Gilplas: HP kepala gudang. Laporan: selesai giling, selesai jemur, pengiriman, dan timbang sortir per pekerja.
+// Gudang Gilplas: HP kepala gudang. Laporan: selesai giling, selesai jemur, pengiriman, timbang sortir per pekerja,
+// dan timbang bahan baku masuk (timbang ulang jemput armada atau supplier datang ke gudang) untuk nota pembelian.
 // Dua laporan harian utama:
 //   Selesai giling (basah) dan Selesai jemur (kering).
 // Tiap laporan berisi beberapa baris bahan.
@@ -18,8 +19,8 @@ const kg = (n) => `${Number(n).toLocaleString('id-ID', { maximumFractionDigits: 
 const angka = (t) => Number(String(t ?? '').trim().replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
 const bulat = (x) => Math.round(x * 100) / 100;
 const idBaru = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-const NAMA = { g: 'selesai giling', k: 'selesai jemur', m: 'pengiriman', s: 'timbang sortir' };
-const JENIS = { g: 'giling', k: 'kering', m: 'muat', s: 'sortir' };
+const NAMA = { g: 'selesai giling', k: 'selesai jemur', m: 'pengiriman', s: 'timbang sortir', t: 'timbang bahan baku masuk' };
+const JENIS = { g: 'giling', k: 'kering', m: 'muat', s: 'sortir', t: 'timbang' };
 
 const atur = ambil('atur', { url: '', pin: '' });
 
@@ -52,7 +53,7 @@ let master = ambil('gudang_master', null);
 let lapor = ambil('gudang_lapor', []); // dari Google Sheet
 let antri = ambil('gudang_antri', []); // belum terkirim: { id, jenis, tanggal, isi }
 const asumsi = ambil('gudang_asumsi', { g: {}, k: {} }); // asumsi berat per karung terakhir per bahan
-const daftar = { g: [], k: [], m: [], s: [] }; // baris yang sudah ditambah, belum dikirim
+const daftar = { g: [], k: [], m: [], s: [], t: [] }; // baris yang sudah ditambah, belum dikirim
 
 async function minta(params) {
   cekAlamat();
@@ -119,6 +120,60 @@ function isiPilihan() {
   }
   if (master) isiBuyer();
   isiSortir();
+  isiTimbang();
+}
+
+// ---------- Timbang bahan baku masuk ----------
+// Dijemput armada: pilih tugas yang dikirim admin (hanya nama barang, tanpa berat lapak).
+// Supplier datang: pilih atau ketik nama supplier. Hasilnya jadi data siap nota pembelian di laptop.
+let asalT = 'timbang';
+// Tugas yang sudah dilaporkan dari HP ini tetapi belum ditarik laptop tidak ditawarkan lagi
+const sudahLaporJemput = () => semuaLapor().filter((l) => l.jenis === 'timbang' && !dikenal(l.id)).map((l) => String(l.isi?.jemput_id));
+const tugasTimbang = () => (master?.timbang || []).filter((t) => !sudahLaporJemput().includes(String(t.id)));
+const tugasDipilih = () => tugasTimbang().find((t) => String(t.id) === $('#t-jemput').value) || null;
+const bahanBaku = () => master?.bahan_baku || [];
+const cariLapakT = (nama) => { const n = String(nama || '').trim().toLowerCase(); return n ? (master?.lapak || []).find((l) => String(l.nama).trim().toLowerCase() === n) : null; };
+function isiTimbang() {
+  const elJ = $('#t-jemput'); const pilihJ = elJ.value;
+  const ts = tugasTimbang();
+  elJ.innerHTML = ts.length ? `<option value="">— pilih tugas jemput —</option>${ts.map((t) => `<option value="${esc(t.id)}">${esc(t.nomor)} · ${esc(t.lapak)} · ${esc(tgl(t.tanggal))}${t.armada ? ` · ${esc(t.armada)}` : ''}</option>`).join('')}`
+    : '<option value="">Belum ada tugas timbang dari admin</option>';
+  elJ.value = pilihJ;
+  elJ.disabled = daftar.t.length > 0 && asalT === 'timbang';
+  const t = tugasDipilih();
+  $('#t-ket-jemput').textContent = t ? `Barang di truk: ${t.barang.map((b) => b.nama).join(', ')}. Timbang semua; barang lain yang ikut terbawa boleh ditambahkan.` : 'Timbang ulang semua barang dari truk jemput. Berat dari lapak sengaja tidak ditampilkan.';
+  $('#t-daftar-lapak').innerHTML = (master?.lapak || []).map((l) => `<option value="${esc(l.nama)}">${esc(l.kota || '')}</option>`).join('');
+  const elB = $('#t-bahan'); const pilihB = elB.value;
+  const utama = t && asalT === 'timbang' ? t.barang : [];
+  const lain = bahanBaku().filter((b) => !utama.some((u) => String(u.jenis_id) === String(b.id)));
+  elB.innerHTML = `<option value="">— pilih barang —</option>${utama.length ? `<optgroup label="Barang di tugas jemput">${utama.map((b) => `<option value="${esc(b.jenis_id)}">${esc(b.nama)}</option>`).join('')}</optgroup><optgroup label="Barang lain">` : ''}${lain.map((b) => `<option value="${esc(b.id)}">${esc(b.nama)}</option>`).join('')}${utama.length ? '</optgroup>' : ''}`;
+  elB.value = pilihB;
+  cekLapakT();
+}
+function cekLapakT() {
+  const nama = $('#t-lapak').value.trim(); const l = cariLapakT(nama);
+  $('#t-isian-hp').hidden = !nama || !!l;
+  $('#t-ket-lapak').textContent = !nama ? '' : l ? `Terdaftar${l.kota ? `, ${l.kota}` : ''}` : 'Supplier baru: admin akan memeriksa datanya';
+}
+function pilihAsalT(asal) {
+  if (daftar.t.length && asal !== asalT && !confirm('Daftar timbangan akan dikosongkan. Lanjutkan?')) return;
+  if (asal !== asalT) { daftar.t = []; tampilTabel('t'); }
+  asalT = asal;
+  document.querySelectorAll('#t-asal button').forEach((b) => b.classList.toggle('aktif', b.dataset.asal === asal));
+  $('#t-kotak-jemput').hidden = asal !== 'timbang'; $('#t-kotak-datang').hidden = asal !== 'datang';
+  isiTimbang();
+}
+function tambahTimbangMasuk() {
+  const id = $('#t-bahan').value; const n = angka($('#t-kg').value);
+  if (asalT === 'timbang' && !tugasDipilih()) { pesan('Pilih tugas jemput dulu', 'kuning'); return false; }
+  if (!id) { pesan('Pilih nama barang', 'kuning'); return false; }
+  if (!(n > 0 && n <= 20000)) { pesan('Berat timbang harus antara 0 dan 20.000 kg', 'kuning'); return false; }
+  const nama = $('#t-bahan').selectedOptions[0]?.textContent || '?';
+  const ada = daftar.t.find((b) => String(b.jenis_id) === id);
+  if (ada) { ada.kg = bulat(ada.kg + n); ada.kali += 1; } else daftar.t.push({ jenis_id: Number(id), nama, kg: bulat(n), kali: 1 });
+  $('#t-bahan').value = ''; $('#t-kg').value = '';
+  isiTimbang(); tampilTabel('t'); $('#pesan-lapor').hidden = true;
+  return true;
 }
 
 // ---------- Timbang sortir (per pekerja, ditarik ke payroll sortir di laptop) ----------
@@ -270,7 +325,7 @@ function perkecil(file, maks = 1600) {
   });
 }
 function tampilFotoM() {
-  for (const j of ['ktp', 'surat', 'kendaraan']) {
+  for (const j of ['ktp', 'surat', 'kendaraan', 'timbangan', 'barang']) {
     const el = $(`#galeri-${j}`);
     el.innerHTML = fotoM.filter((f) => f.jenis === j).map((f) => `<div class="foto-kecil ${f.status}" data-kunci="${f.kunci}">
       <img src="${f.thumb}" alt="Foto ${j}"><span>${{ kirim: 'mengirim…', ok: 'terkirim', gagal: 'gagal, ketuk untuk ulang' }[f.status]}</span>
@@ -293,7 +348,7 @@ async function ambilFotoM(e) {
   for (const file of [...e.target.files]) {
     try {
       const data = await perkecil(file);
-      const f = { kunci: idBaru(), jenis, data, thumb: data, status: 'kirim', file_id: null };
+      const f = { kunci: idBaru(), jenis, data, thumb: data, status: 'kirim', file_id: null, form: e.target.closest('form')?.id === 'f-t' ? 't' : 'm' };
       fotoM.push(f); unggahFoto(f);
     } catch (err) { pesan(err.message, 'kuning'); }
   }
@@ -301,8 +356,9 @@ async function ambilFotoM(e) {
 }
 function kosongkanTruk() {
   ['#m-buyer', '#m-alamat', '#m-nopol', '#m-sopir'].forEach((x) => { $(x).value = ''; });
-  fotoM = []; tampilFotoM();
+  fotoM = fotoM.filter((f) => f.form === 't'); tampilFotoM();
 }
+const fotoForm = (k) => fotoM.filter((f) => f.form === k);
 
 // Ganti kondisi: daftar nama bahan dan label isian ikut berubah
 function gantiKondisi() {
@@ -362,6 +418,7 @@ function tambahKering() {
   return true;
 }
 function tambah(k) {
+  if (k === 't') return tambahTimbangMasuk();
   if (k === 's') return tambahSortir();
   if (k === 'k') return tambahKering();
   if (k === 'm') return tambahMuat();
@@ -388,6 +445,16 @@ function tampilTabel(k) {
   const el = $(`#${k}-tabel`);
   if (!xs.length) { el.innerHTML = ''; return; }
   const tot = xs.reduce((s, b) => ({ karung: s.karung + (b.karung || 0), kg: s.kg + b.kg }), { karung: 0, kg: 0 });
+  if (k === 't') {
+    el.innerHTML = `<table class="tabel-hasil">
+      <thead><tr><th>Barang</th><th class="kanan">Berat</th><th></th></tr></thead>
+      <tbody>${xs.map((b, i) => `<tr><td>${esc(b.nama)}${b.kali > 1 ? `<div class="sub">${b.kali}× timbang</div>` : ''}</td><td class="kanan">${kg(b.kg)}</td>
+        <td class="kanan"><button type="button" class="tombol-teks" data-hapus-baris="${i}" aria-label="Hapus ${esc(b.nama)}">✕</button></td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>${xs.length} barang</td><td class="kanan">${kg(bulat(tot.kg))}</td><td></td></tr></tfoot>
+    </table>`;
+    el.querySelectorAll('[data-hapus-baris]').forEach((b) => b.addEventListener('click', () => { xs.splice(Number(b.dataset.hapusBaris), 1); tampilTabel(k); isiTimbang(); }));
+    return;
+  }
   if (k === 's') {
     el.innerHTML = `<table class="tabel-hasil">
       <thead><tr><th>Jenis</th><th class="kanan">Berat</th><th></th></tr></thead>
@@ -427,10 +494,19 @@ const rinciTimbang = (t) => `<ol>${t.map((x) => `<li>${x.karung.toLocaleString('
 
 function pesan(t, w = '') { const p = $('#pesan-lapor'); p.hidden = false; p.textContent = t; p.className = `status ${w}`; }
 
+function isiTimbangMasuk() {
+  const baris = daftar.t.map((b) => ({ jenis_id: b.jenis_id, nama: b.nama, kg: b.kg }));
+  const foto = fotoForm('t').map((f) => ({ jenis: f.jenis, file_id: f.file_id }));
+  const catatan = $('#t-catatan').value.trim() || null;
+  if (asalT === 'timbang') { const t = tugasDipilih(); return { versi: 2, jemput_id: t.id, nomor: t.nomor, lapak: t.lapak, baris, foto, catatan }; }
+  const l = cariLapakT($('#t-lapak').value);
+  return { versi: 2, supplier_id: l ? l.id : null, lapak: l ? l.nama : $('#t-lapak').value.trim(), kota: l ? l.kota || null : null, hp: l ? null : $('#t-hp').value.trim() || null, baris, foto, catatan };
+}
+
 async function kirimLaporan(e, k) {
   e.preventDefault();
   // Isian yang sudah terisi lengkap tapi belum ditambah ikut dimasukkan
-  const belumDitambah = k === 's' ? $('#s-bahan').value && $('#s-kg').value : k === 'k' ? $('#k-bahan').value && bacaTimbang().length : k === 'm' ? $('#m-bahan').value && $('#m-jumlah').value : $(`#${k}-bahan`).value && $(`#${k}-perkarung`).value && $(`#${k}-jumlah`).value;
+  const belumDitambah = k === 't' ? $('#t-bahan').value && $('#t-kg').value : k === 's' ? $('#s-bahan').value && $('#s-kg').value : k === 'k' ? $('#k-bahan').value && bacaTimbang().length : k === 'm' ? $('#m-bahan').value && $('#m-jumlah').value : $(`#${k}-bahan`).value && $(`#${k}-perkarung`).value && $(`#${k}-jumlah`).value;
   if (belumDitambah && !tambah(k)) return;
   if (!daftar[k].length) { pesan('Tambahkan minimal satu bahan ke daftar', 'kuning'); return; }
   const tanggal = $(`#${k}-tanggal`).value;
@@ -439,9 +515,19 @@ async function kirimLaporan(e, k) {
     if (!$('#m-buyer').value) { pesan('Pilih buyer', 'kuning'); return; }
     if (!$('#m-nopol').value.trim()) { pesan('Isi no. polisi truk', 'kuning'); return; }
     if (!$('#m-sopir').value.trim()) { pesan('Isi nama sopir', 'kuning'); return; }
-    if (fotoM.some((f) => f.status !== 'ok')) { pesan('Ada foto yang belum terkirim. Tunggu, atau ketuk foto yang gagal untuk mengirim ulang.', 'kuning'); return; }
-    const kurang = [['ktp', 'KTP sopir'], ['surat', 'surat kendaraan'], ['kendaraan', 'kendaraan']].filter(([j]) => !fotoM.some((f) => f.jenis === j)).map(([, n]) => n);
+    if (fotoForm('m').some((f) => f.status !== 'ok')) { pesan('Ada foto yang belum terkirim. Tunggu, atau ketuk foto yang gagal untuk mengirim ulang.', 'kuning'); return; }
+    const kurang = [['ktp', 'KTP sopir'], ['surat', 'surat kendaraan'], ['kendaraan', 'kendaraan']].filter(([j]) => !fotoForm('m').some((f) => f.jenis === j)).map(([, n]) => n);
     if (kurang.length && !confirm(`Belum ada foto ${kurang.join(', ')}. Tetap kirim?`)) return;
+  }
+  if (k === 't') {
+    if (asalT === 'timbang' && !tugasDipilih()) { pesan('Pilih tugas jemput', 'kuning'); return; }
+    if (asalT === 'datang' && !$('#t-lapak').value.trim()) { pesan('Isi nama supplier', 'kuning'); return; }
+    if (fotoForm('t').some((f) => f.status !== 'ok')) { pesan('Ada foto yang belum terkirim. Tunggu, atau ketuk foto yang gagal untuk mengirim ulang.', 'kuning'); return; }
+    if (!fotoForm('t').some((f) => f.jenis === 'timbangan') && !confirm('Belum ada foto angka timbangan. Tetap kirim?')) return;
+    if (asalT === 'timbang') {
+      const lupa = tugasDipilih().barang.filter((b) => !daftar.t.some((x) => String(x.jenis_id) === String(b.jenis_id))).map((b) => b.nama);
+      if (lupa.length && !confirm(`Belum ditimbang: ${lupa.join(', ')}. Tetap kirim? Admin akan memeriksa.`)) return;
+    }
   }
   const pekerja = k === 's' ? pekerjaDipilih() : null;
   const isi = k === 's'
@@ -450,13 +536,15 @@ async function kirimLaporan(e, k) {
     ? { versi: 2, baris: daftar.m.map((b) => ({ jenis_id: b.jenis_id, nama: b.nama, kondisi: b.kondisi, karung: b.karung, kg: b.kg })), catatan: $('#m-catatan').value.trim() || null,
       buyer_id: Number($('#m-buyer').value), buyer: $('#m-buyer').selectedOptions[0]?.textContent || '', alamat: $('#m-alamat').value.trim() || null,
       no_polisi: $('#m-nopol').value.trim().toUpperCase(), sopir: $('#m-sopir').value.trim(),
-      foto: fotoM.map((f) => ({ jenis: f.jenis, file_id: f.file_id })) }
+      foto: fotoForm('m').map((f) => ({ jenis: f.jenis, file_id: f.file_id })) }
+    : k === 't' ? isiTimbangMasuk()
     : { versi: 2, baris: daftar[k].slice() };
-  const l = { id: idBaru(), jenis: JENIS[k], tanggal, isi };
+  const l = { id: idBaru(), jenis: k === 't' ? asalT : JENIS[k], tanggal, isi };
   antri.push(l); simpan('gudang_antri', antri);
   daftar[k] = []; tampilTabel(k);
   if (k === 'm') { $('#m-catatan').value = ''; kosongkanTruk(); infoStok(); }
   if (k === 's') { $('#s-pekerja').value = ''; isiSortir(); }
+  if (k === 't') { ['#t-jemput', '#t-lapak', '#t-hp', '#t-catatan'].forEach((x) => { $(x).value = ''; }); fotoM = fotoM.filter((f) => f.form !== 't'); tampilFotoM(); isiTimbang(); }
   await kirimAntri();
   pesan(antri.some((x) => x.id === l.id) ? 'Tersimpan di HP, akan terkirim otomatis saat ada sinyal.' : `Laporan ${NAMA[k]} terkirim. Admin akan menyetujui di laptop.`, antri.length ? 'kuning' : 'hijau');
   tampilRiwayat();
@@ -468,6 +556,11 @@ function uraian(l) {
   if (l.jenis === 'sortir' && x.baris) {
     const t = bulat(x.baris.reduce((s, b) => s + (Number(b.kg) || 0), 0));
     return `<strong>Timbang sortir</strong> · ${esc(x.nama || x.kode)} · ${kg(t)}<div class="rinci">${x.baris.map((b) => `<div>${esc(b.nama)}: ${kg(b.kg)}</div>`).join('')}</div>`;
+  }
+  if ((l.jenis === 'timbang' || l.jenis === 'datang') && x.baris) {
+    const t = bulat(x.baris.reduce((s, b) => s + (Number(b.kg) || 0), 0));
+    const kepala = l.jenis === 'timbang' ? `Timbang ulang jemput ${esc(x.nomor || '')}` : 'Supplier datang';
+    return `<strong>${kepala}</strong> · ${esc(x.lapak || '')} · ${kg(t)}${x.foto?.length ? `<div class="sub">${x.foto.length} foto</div>` : ''}<div class="rinci">${x.baris.map((b) => `<div>${esc(b.nama)}: ${kg(b.kg)}</div>`).join('')}${x.catatan ? `<div class="sub">${esc(x.catatan)}</div>` : ''}</div>`;
   }
   const judul = l.jenis === 'giling' ? 'Selesai giling (basah)' : l.jenis === 'kering' ? 'Selesai jemur (kering)' : l.jenis === 'muat' ? 'Pengiriman' : 'Mulai jemur';
   if (l.jenis === 'muat' && x.baris) {
@@ -487,7 +580,7 @@ function kartuLapor(l) {
   const belum = antri.some((a) => a.id === l.id);
   const masuk = dikenal(l.id);
   return `<div class="kartu-orang lapor">
-    <div class="nama"><strong>${esc(tgl(l.tanggal))}</strong><span class="chip ${masuk ? 'ok' : ''}">${belum ? 'belum terkirim' : masuk ? (l.jenis === 'sortir' ? 'sudah masuk payroll' : 'sudah masuk SI') : 'menunggu admin'}</span></div>
+    <div class="nama"><strong>${esc(tgl(l.tanggal))}</strong><span class="chip ${masuk ? 'ok' : ''}">${belum ? 'belum terkirim' : masuk ? (l.jenis === 'sortir' ? 'sudah masuk payroll' : ['timbang', 'datang'].includes(l.jenis) ? 'diterima admin' : 'sudah masuk SI') : 'menunggu admin'}</span></div>
     <div class="ket">${uraian(l)}</div>
     ${masuk ? '' : `<button type="button" class="tombol-teks" data-hapus="${esc(l.id)}">Hapus laporan ini</button>`}
   </div>`;
@@ -511,7 +604,7 @@ async function hapus(id) {
 
 function pilihLapor(jenis) {
   document.querySelectorAll('#pilih-lapor button').forEach((b) => b.classList.toggle('aktif', b.dataset.jenis === jenis));
-  $('#f-g').hidden = jenis !== 'giling'; $('#f-k').hidden = jenis !== 'kering'; $('#f-m').hidden = jenis !== 'muat'; $('#f-s').hidden = jenis !== 'sortir';
+  $('#f-g').hidden = jenis !== 'giling'; $('#f-k').hidden = jenis !== 'kering'; $('#f-m').hidden = jenis !== 'muat'; $('#f-s').hidden = jenis !== 'sortir'; $('#f-t').hidden = jenis !== 'timbang';
   $('#pesan-lapor').hidden = true;
 }
 function pindah(hal) {
@@ -521,7 +614,7 @@ function pindah(hal) {
 }
 
 function mulai() {
-  ['#g-tanggal', '#k-tanggal', '#m-tanggal', '#s-tanggal'].forEach((s) => { $(s).value = hariIni(); $(s).max = hariIni(); });
+  ['#g-tanggal', '#k-tanggal', '#m-tanggal', '#s-tanggal', '#t-tanggal'].forEach((s) => { $(s).value = hariIni(); $(s).max = hariIni(); });
   tampilAlamat(); $('#atur-pin').value = atur.pin || '';
   document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => { pindah(b.dataset.hal); if (b.dataset.hal !== 'atur') muat(); }));
   document.querySelectorAll('#pilih-lapor button').forEach((b) => b.addEventListener('click', () => pilihLapor(b.dataset.jenis)));
@@ -548,6 +641,12 @@ function mulai() {
   $('#s-kg').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tambah('s'); } });
   $('[data-tambah=s]').addEventListener('click', () => tambah('s'));
   $('#f-s').addEventListener('submit', (e) => kirimLaporan(e, 's'));
+  document.querySelectorAll('#t-asal button').forEach((b) => b.addEventListener('click', () => pilihAsalT(b.dataset.asal)));
+  $('#t-jemput').addEventListener('change', () => { $('#t-bahan').value = ''; isiTimbang(); });
+  $('#t-lapak').addEventListener('input', cekLapakT);
+  $('#t-kg').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tambah('t'); } });
+  $('[data-tambah=t]').addEventListener('click', () => tambah('t'));
+  $('#f-t').addEventListener('submit', (e) => kirimLaporan(e, 't'));
   $('#muat').addEventListener('click', muat);
   $('#atur-simpan').addEventListener('click', async () => {
     atur.url = $('#atur-url').value.trim(); atur.pin = $('#atur-pin').value.trim();
@@ -558,7 +657,7 @@ function mulai() {
   });
   window.addEventListener('online', () => { kirimAntri().then(tampilRiwayat); });
   window.addEventListener('offline', tampilSinyal);
-  window.addEventListener('beforeunload', (e) => { if (daftar.g.length || daftar.k.length || daftar.m.length || daftar.s.length || bacaTimbang().length) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => { if (daftar.g.length || daftar.k.length || daftar.m.length || daftar.s.length || daftar.t.length || bacaTimbang().length) e.preventDefault(); });
   isiPilihan(); tampilRiwayat(); tampilSinyal();
   if (atur.url) muat(); else pindah('atur');
 }

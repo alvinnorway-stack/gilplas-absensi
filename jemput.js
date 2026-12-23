@@ -37,6 +37,7 @@ function tampilAlamat() {
   if (k) k.textContent = kunci ? 'Sudah diatur admin. Untuk mengganti, buka link pengaturan baru dari admin.' : 'Belum diatur. Buka link pengaturan dari admin (dibagikan dari SI Gilplas di laptop).';
 }
 let tugas = ambil('jemput_tugas', []);
+let lapak = ambil('jemput_lapak', []); // daftar lapak dari laptop
 let foto = ambil('jemput_foto', []); // { jemput_id, jenis, file_id }
 let antri = []; // foto yang belum terkirim di sesi ini: { kunci, jemput_id, jenis, data, mime, status }
 let aktif = null;
@@ -72,6 +73,7 @@ async function muatTugas() {
   try {
     const j = await minta({ aksi: 'jemput' });
     tugas = j.tugas.filter((t) => t.status !== 'dihapus'); foto = j.foto.map((f) => ({ jemput_id: f.jemput_id, jenis: f.jenis, file_id: f.file_id }));
+    if (Array.isArray(j.lapak)) { lapak = j.lapak; simpan('jemput_lapak', lapak); }
     simpan('jemput_tugas', tugas); simpan('jemput_foto', foto);
     tampilTugas();
     el.insertAdjacentHTML('afterbegin', `<div class="ket-muat">Dimuat ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} · ${tugas.length} tugas</div>`);
@@ -88,15 +90,61 @@ function hitungFoto(id, jenis) {
 }
 function tampilTugas() {
   const el = $('#daftar-tugas');
-  if (!tugas.length) { el.innerHTML = '<div class="kosong">Belum ada tugas jemput. Minta admin mengirim tugas dari laptop.</div>'; return; }
+  if (!tugas.length) { el.innerHTML = '<div class="kosong">Belum ada tugas jemput. Buat tugas sendiri dengan tombol di atas, atau minta admin mengirim tugas dari laptop.</div>'; return; }
   el.innerHTML = tugas.map((t) => `
     <button type="button" class="kartu-orang tugas" data-id="${esc(t.id)}">
       <div class="nama"><strong>${esc(t.lapak)}</strong><span class="chip ${t.status === 'dijemput' ? 'ok' : ''}">${t.status === 'dijemput' ? 'sudah dijemput' : 'belum'}</span></div>
-      <div class="ket">${esc(t.nomor)} · ${esc(tglPanjang(t.tanggal))}${t.kota ? ` · ${esc(t.kota)}` : ''}</div>
+      <div class="ket">${esc(nomorTugas(t))} · ${esc(tglPanjang(t.tanggal))}${t.kota ? ` · ${esc(t.kota)}` : ''}</div>
       ${t.armada || t.kru ? `<div class="ket">${esc([t.armada, t.kru].filter(Boolean).join(' · '))}</div>` : ''}
       <div class="jumlah"><span class="chip">${hitungFoto(t.id, 'barang')} foto barang</span><span class="chip">${hitungFoto(t.id, 'nota')} foto nota</span></div>
     </button>`).join('');
   el.querySelectorAll('.tugas').forEach((b) => b.addEventListener('click', () => buka(b.dataset.id)));
+}
+
+// Tugas buatan kru belum punya nomor sampai admin menarik data HP ke laptop
+const nomorTugas = (t) => t.nomor || 'tugas baru, menunggu nomor dari admin';
+
+function cariLapak(nama) {
+  const n = String(nama || '').trim().toLowerCase();
+  return n ? lapak.find((l) => String(l.nama).trim().toLowerCase() === n) : null;
+}
+function bukaBaru() {
+  pindah('baru');
+  $('#daftar-lapak').innerHTML = lapak.map((l) => `<option value="${esc(l.nama)}">${esc(l.kota || '')}</option>`).join('');
+  const hari = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+  $('#baru-tanggal').value = hari;
+  const akhir = ambil('jemput_akhir', {});
+  ['lapak', 'kota', 'hp', 'catatan'].forEach((k) => { $(`#baru-${k}`).value = ''; });
+  $('#baru-armada').value = akhir.armada || ''; $('#baru-kru').value = akhir.kru || '';
+  $('#pesan-baru').hidden = true;
+  cekLapak();
+}
+function cekLapak() {
+  const nama = $('#baru-lapak').value.trim();
+  const l = cariLapak(nama);
+  $('#isian-lapak-baru').hidden = !nama || !!l;
+  $('#ket-lapak').textContent = !nama ? (lapak.length ? `${lapak.length} lapak terdaftar` : 'Daftar lapak belum dimuat, ketik nama lapak') : l ? `Terdaftar${l.kota ? `, ${l.kota}` : ''}` : 'Lapak baru: admin akan memeriksa datanya';
+}
+async function simpanBaru() {
+  const nama = $('#baru-lapak').value.trim();
+  const p = $('#pesan-baru');
+  const tulis = (t, w) => { p.hidden = false; p.textContent = t; p.className = `status ${w}`; };
+  if (!nama) { tulis('Isi nama lapak dulu.', 'kuning'); return; }
+  const l = cariLapak(nama);
+  const t = {
+    id: `K${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase(),
+    lapak: l ? l.nama : nama, supplier_id: l ? l.id : '', kota: l ? l.kota || '' : $('#baru-kota').value.trim(), hp: l ? l.hp || '' : $('#baru-hp').value.trim(),
+    alamat: l ? l.alamat || '' : '', tanggal: $('#baru-tanggal').value, armada: $('#baru-armada').value.trim(), kru: $('#baru-kru').value.trim(), catatan: $('#baru-catatan').value.trim(),
+  };
+  const tombol = $('#simpan-baru'); tombol.disabled = true;
+  tulis('Mengirim…', '');
+  try {
+    await kirim({ aksi: 'jemput_buat', ...t });
+    simpan('jemput_akhir', { armada: t.armada, kru: t.kru });
+    const baru = { ...t, nomor: '', status: 'rencana', asal: 'kru', catatan_kru: '' };
+    tugas.push(baru); simpan('jemput_tugas', tugas);
+    buka(baru.id);
+  } catch (e) { tulis(`Gagal membuat tugas: ${e.message}. Pastikan ada sinyal lalu ulangi.`, 'merah'); } finally { tombol.disabled = false; }
 }
 
 function buka(id) {
@@ -104,7 +152,7 @@ function buka(id) {
   if (!aktif) return;
   pindah('satu');
   $('#info-tugas').innerHTML = `
-    <div class="nama"><strong>${esc(aktif.lapak)}</strong><span class="sub">${esc(aktif.nomor)}</span></div>
+    <div class="nama"><strong>${esc(aktif.lapak)}</strong><span class="sub">${esc(nomorTugas(aktif))}</span></div>
     <div class="sub">${esc(tglPanjang(aktif.tanggal))}${aktif.alamat ? ` · ${esc(aktif.alamat)}` : aktif.kota ? ` · ${esc(aktif.kota)}` : ''}</div>
     ${aktif.hp ? `<div class="sub">HP lapak: <a href="tel:${esc(aktif.hp)}">${esc(aktif.hp)}</a></div>` : ''}
     ${aktif.catatan ? `<div class="sub">Catatan admin: ${esc(aktif.catatan)}</div>` : ''}`;
@@ -148,7 +196,7 @@ async function hapusFoto(fileId) {
 async function hapusTugas() {
   if (!aktif) return;
   if (antri.some((f) => String(f.jemput_id) === String(aktif.id) && f.status !== 'ok')) { pesan('Tunggu foto selesai terkirim dulu.', 'kuning'); return; }
-  if (!confirm(`Hapus tugas jemput ${aktif.nomor} (${aktif.lapak}) beserta semua fotonya? Admin di laptop akan melihat tugas ini dibatalkan.`)) return;
+  if (!confirm(`Hapus tugas jemput ${nomorTugas(aktif)} (${aktif.lapak}) beserta semua fotonya? Admin di laptop akan melihat tugas ini dibatalkan.`)) return;
   const tombol = $('#hapus-tugas'); tombol.disabled = true;
   try {
     await kirim({ aksi: 'jemput_hapus', jemput_id: aktif.id });
@@ -222,9 +270,9 @@ async function selesai() {
 // Pilihan: tetap bisa dibagikan ke grup WA operasional
 async function bagiWa() {
   const daftar = antri.filter((f) => String(f.jemput_id) === String(aktif.id));
-  const teks = `Jemput ${aktif.nomor} ${aktif.lapak}${$('#catatan-kru').value.trim() ? `: ${$('#catatan-kru').value.trim()}` : ''}`;
+  const teks = `Jemput ${aktif.nomor || ''} ${aktif.lapak}${$('#catatan-kru').value.trim() ? `: ${$('#catatan-kru').value.trim()}` : ''}`;
   try {
-    const files = await Promise.all(daftar.map(async (f, i) => new File([await (await fetch(`data:${f.mime};base64,${f.data}`)).blob()], `${aktif.nomor}-${f.jenis}-${i + 1}.jpg`, { type: f.mime })));
+    const files = await Promise.all(daftar.map(async (f, i) => new File([await (await fetch(`data:${f.mime};base64,${f.data}`)).blob()], `${aktif.nomor || 'jemput'}-${f.jenis}-${i + 1}.jpg`, { type: f.mime })));
     if (files.length && navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, text: teks });
     else window.open(`https://wa.me/?text=${encodeURIComponent(teks)}`, '_blank');
   } catch (e) { if (e.name !== 'AbortError') pesan(`Tidak bisa membagikan: ${e.message}`, 'kuning'); }
@@ -232,7 +280,7 @@ async function bagiWa() {
 
 function pindah(hal) {
   document.querySelectorAll('.hal').forEach((s) => { s.hidden = s.id !== `hal-${hal}`; });
-  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('aktif', b.dataset.hal === hal || (hal === 'satu' && b.dataset.hal === 'tugas')));
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('aktif', b.dataset.hal === hal || (['satu', 'baru'].includes(hal) && b.dataset.hal === 'tugas')));
   if (hal === 'tugas') { aktif = null; tampilTugas(); }
   window.scrollTo(0, 0);
 }
@@ -242,6 +290,10 @@ function mulai() {
   document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => (b.dataset.hal === 'tugas' ? (pindah('tugas'), muatTugas()) : pindah(b.dataset.hal))));
   $('#kembali').addEventListener('click', () => { pindah('tugas'); muatTugas(); });
   $('#muat-tugas').addEventListener('click', muatTugas);
+  $('#buka-baru').addEventListener('click', bukaBaru);
+  $('#kembali-baru').addEventListener('click', () => pindah('tugas'));
+  $('#baru-lapak').addEventListener('input', cekLapak);
+  $('#simpan-baru').addEventListener('click', simpanBaru);
   document.querySelectorAll('input[type=file][data-jenis]').forEach((i) => i.addEventListener('change', pilihFoto));
   $('#selesai').addEventListener('click', selesai);
   $('#bagi-wa').addEventListener('click', bagiWa);

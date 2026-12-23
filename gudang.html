@@ -7,11 +7,11 @@
   <title>Gudang Gilplas</title>
   <link rel="manifest" href="manifest-gudang.json">
   <link rel="icon" href="ikon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
   <header>
-    <div><strong>Gudang Gilplas</strong><span class="sub">Lapor giling, jemur, kirim, timbang sortir</span></div>
+    <div><strong>Gudang Gilplas</strong><span class="sub">Lapor giling, jemur, kirim, timbang</span></div>
     <span id="sinyal" class="lencana">memuat…</span>
   </header>
 
@@ -22,6 +22,7 @@
         <button type="button" data-jenis="kering">Selesai jemur (kering)</button>
         <button type="button" data-jenis="muat">Pengiriman</button>
         <button type="button" data-jenis="sortir">Timbang sortir</button>
+        <button type="button" data-jenis="timbang">Timbang bahan baku masuk</button>
       </div>
 
       <form id="f-g" class="form-lapor">
@@ -96,6 +97,38 @@
         <div id="s-tabel"></div>
         <button class="tombol utama penuh">Kirim timbangan sortir</button>
       </form>
+      <form id="f-t" class="form-lapor" hidden>
+        <div class="pilih-jenis dua-pilihan" id="t-asal">
+          <button type="button" data-asal="timbang" class="aktif">Dijemput armada</button>
+          <button type="button" data-asal="datang">Supplier datang ke gudang</button>
+        </div>
+        <div class="isian"><label for="t-tanggal">Tanggal timbang</label><input id="t-tanggal" type="date" required></div>
+        <div class="kotak-isi" id="t-kotak-jemput">
+          <div class="isian"><label for="t-jemput">Tugas jemput dari admin</label><select id="t-jemput"></select></div>
+          <p class="sub" id="t-ket-jemput">Timbang ulang semua barang dari truk jemput. Berat dari lapak sengaja tidak ditampilkan.</p>
+        </div>
+        <div class="kotak-isi" id="t-kotak-datang" hidden>
+          <div class="isian"><label for="t-lapak">Nama supplier / lapak (ketik untuk mencari)</label><input id="t-lapak" list="t-daftar-lapak" autocomplete="off"><datalist id="t-daftar-lapak"></datalist><small id="t-ket-lapak" class="ket"></small></div>
+          <div class="isian" id="t-isian-hp" hidden><label for="t-hp">No. HP supplier baru</label><input id="t-hp" type="tel" autocomplete="off"></div>
+        </div>
+        <div class="kotak-isi">
+          <div class="isian"><label for="t-bahan">Nama barang</label><select id="t-bahan"></select></div>
+          <div class="isian"><label for="t-kg">Berat timbang (kg)</label><input id="t-kg" type="text" inputmode="decimal" autocomplete="off" placeholder="mis. 255,5"></div>
+          <p class="sub">Ditimbang beberapa kali? Tambahkan tiap timbangan; berat barang yang sama dijumlah otomatis.</p>
+          <button type="button" class="tombol penuh" data-tambah="t">+ Tambah ke daftar</button>
+        </div>
+        <div id="t-tabel"></div>
+        <div class="kotak-isi">
+          <div class="isian foto-kirim"><span class="label">Foto angka di timbangan</span>
+            <label class="tombol penuh">📷 Foto timbangan<input type="file" accept="image/*" capture="environment" data-foto="timbangan" multiple hidden></label>
+            <div class="galeri-kirim" id="galeri-timbangan"></div></div>
+          <div class="isian foto-kirim"><span class="label">Foto barang</span>
+            <label class="tombol penuh">📷 Foto barang<input type="file" accept="image/*" capture="environment" data-foto="barang" multiple hidden></label>
+            <div class="galeri-kirim" id="galeri-barang"></div></div>
+        </div>
+        <div class="isian"><label for="t-catatan">Catatan (boleh kosong)</label><textarea id="t-catatan" rows="2" placeholder="mis. barang basah, ada kotoran tanah"></textarea></div>
+        <button class="tombol utama penuh">Kirim hasil timbang ke admin</button>
+      </form>
       <div id="pesan-lapor" class="status" hidden></div>
 
       <h3 class="judul-hari">Laporan hari ini</h3>
@@ -123,6 +156,6 @@
     <button type="button" data-hal="riwayat">Riwayat</button>
     <button type="button" data-hal="atur">Pengaturan</button>
   </nav>
-  <script type="module" src="gudang.js?v=22"></script>
+  <script type="module" src="gudang.js?v=23"></script>
 </body>
 </html>

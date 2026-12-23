@@ -7,7 +7,7 @@
   <title>Jemput Gilplas</title>
   <link rel="manifest" href="manifest-jemput.json">
   <link rel="icon" href="ikon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
   <header>
@@ -22,8 +22,27 @@
         <h2>Tugas jemput</h2>
         <button type="button" id="muat-tugas" class="tombol kecil">Muat ulang</button>
       </div>
-      <p class="sub">Pilih lapak yang sedang dijemput, lalu foto barang dan nota timbangnya.</p>
+      <p class="sub">Pilih lapak yang sedang dijemput, lalu foto barang dan nota timbangnya. Lapak belum ada di daftar? Buat tugas sendiri.</p>
+      <button type="button" id="buka-baru" class="tombol utama penuh">+ Buat tugas jemput baru</button>
       <div id="daftar-tugas"></div>
+    </section>
+
+    <!-- Tugas baru dari kru -->
+    <section id="hal-baru" class="hal" hidden>
+      <button type="button" id="kembali-baru" class="tombol-teks">← Semua tugas</button>
+      <h2>Tugas jemput baru</h2>
+      <p class="sub">Tidak perlu menunggu admin. Nomor jemput diberikan admin saat data HP ditarik ke laptop.</p>
+      <div class="isian"><label for="baru-lapak">Lapak (ketik untuk mencari)</label><input id="baru-lapak" list="daftar-lapak" autocomplete="off" placeholder="nama lapak"><datalist id="daftar-lapak"></datalist><small id="ket-lapak" class="ket"></small></div>
+      <div id="isian-lapak-baru" hidden>
+        <div class="isian"><label for="baru-kota">Kota / daerah lapak baru</label><input id="baru-kota" autocomplete="off"></div>
+        <div class="isian"><label for="baru-hp">No. HP lapak baru</label><input id="baru-hp" type="tel" autocomplete="off"></div>
+      </div>
+      <div class="isian"><label for="baru-tanggal">Tanggal jemput</label><input id="baru-tanggal" type="date"></div>
+      <div class="isian"><label for="baru-armada">Armada</label><input id="baru-armada" autocomplete="off" placeholder="mis. Colt BA 1234 XY"></div>
+      <div class="isian"><label for="baru-kru">Kru (supir, helper)</label><input id="baru-kru" autocomplete="off"></div>
+      <div class="isian"><label for="baru-catatan">Catatan (boleh kosong)</label><input id="baru-catatan" autocomplete="off"></div>
+      <div id="pesan-baru" class="status" hidden></div>
+      <button type="button" id="simpan-baru" class="tombol utama penuh">Buat tugas dan mulai foto</button>
     </section>
 
     <!-- Satu tugas -->
@@ -70,6 +89,6 @@
     <button type="button" data-hal="tugas" class="aktif">Tugas</button>
     <button type="button" data-hal="atur">Pengaturan</button>
   </nav>
-  <script type="module" src="jemput.js?v=22"></script>
+  <script type="module" src="jemput.js?v=23"></script>
 </body>
 </html>
