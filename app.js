@@ -41,7 +41,34 @@ function tampilAlamat() {
 let data = ambil('data', { karyawan: [], peran: [], wajah: [], absensi: [] });
 let antrian = ambil('antrian', []);
 let modelSiap = false;
-let jenisAbsen = 'otomatis';
+let jenisAbsen = ''; // wajib dipilih dulu: masuk, pulang, atau lembur
+const JAM_LEMBUR = '19:00';
+let posisiAkhir = null;
+// Titik koordinat saat absen (seperti foto jemput). Diambil ulang bila lebih dari 2 menit.
+function ambilLokasi() {
+  if (!navigator.geolocation) return Promise.resolve(null);
+  if (posisiAkhir && Date.now() - posisiAkhir.waktu < 120000) return Promise.resolve(posisiAkhir);
+  return new Promise((selesai) => {
+    navigator.geolocation.getCurrentPosition(
+      (p) => { posisiAkhir = { lat: Math.round(p.coords.latitude * 1e6) / 1e6, lng: Math.round(p.coords.longitude * 1e6) / 1e6, akurasi: Math.round(p.coords.accuracy), waktu: Date.now() }; tampilLokasi(); selesai(posisiAkhir); },
+      () => { tampilLokasi('Lokasi belum terbaca. Izinkan akses lokasi untuk halaman ini dan nyalakan GPS HP.'); selesai(null); },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  });
+}
+function tampilLokasi(galat) {
+  const el = document.querySelector('#info-lokasi'); if (!el) return;
+  el.textContent = galat || (posisiAkhir ? `📍 Lokasi terbaca (±${posisiAkhir.akurasi} m)` : 'Membaca lokasi…');
+  el.className = `sub lokasi-absen ${galat ? 'merah' : ''}`;
+}
+const teksLokasi = (l) => (l ? `${l.lat},${l.lng},${l.akurasi}` : '');
+// Absen hanya dicatat bila jenis sudah dipilih; lembur mulai jam 19.00 dan alasannya wajib diisi
+function siapAbsen() {
+  if (!jenisAbsen) return 'Pilih dulu Masuk, Pulang, atau Lembur.';
+  if (jenisAbsen === 'lembur' && jamIni() < JAM_LEMBUR) return `Absen lembur baru bisa mulai jam ${JAM_LEMBUR.replace(':', '.')}.`;
+  if (jenisAbsen === 'lembur' && !document.querySelector('#alasan-lembur').value.trim()) return 'Isi alasan lembur dulu.';
+  return '';
+}
 let kameraDepan = true;
 let halaman = 'absen';
 
@@ -159,7 +186,7 @@ async function putaran() {
   try {
     const h = await faceapi.detectSingleFace(video, opsiDeteksi()).withFaceLandmarks().withFaceDescriptor();
     if (!h) {
-      setStatus(pencocok ? 'Arahkan wajah ke dalam lingkaran' : 'Belum ada wajah terdaftar. Daftarkan di menu Wajah.');
+      setStatus(pencocok ? (jenisAbsen ? 'Arahkan wajah ke dalam lingkaran' : 'Pilih dulu Masuk, Pulang, atau Lembur, lalu arahkan wajah.') : 'Belum ada wajah terdaftar. Daftarkan di menu Wajah.');
       if (calon && Date.now() - calon.terlihat > 4000) calon = null;
       tampilLangkah(calon);
       $('#bingkai').className = 'bingkai';
@@ -186,6 +213,7 @@ async function putaran() {
         const hidup = !atur.kedip || c.kedip || c.toleh;
         $('#bingkai').className = 'bingkai hijau';
         if (Date.now() - (terakhir[k.kode] || 0) < 60_000) { setStatus(`${k.nama} sudah tercatat. Silakan orang berikutnya.`, 'hijau'); tampilLangkah(null); }
+        else if (c.kali >= 2 && hidup && siapAbsen()) { setStatus(`${k.nama}: ${siapAbsen()}`, 'kuning'); tampilLangkah(null); }
         else if (c.kali >= 2 && hidup) { terakhir[k.kode] = Date.now(); calon = null; tampilLangkah(null); await catatAbsen(k, c.skor); }
         else { setStatus(atur.kedip ? `Wajah dikenali: ${k.nama}` : `${k.nama}, tahan sebentar…`, 'hijau'); if (atur.kedip) tampilLangkah(c); }
       }
@@ -197,6 +225,7 @@ async function putaran() {
 async function catatManual() {
   const c = calon;
   if (!c) return;
+  if (siapAbsen()) { setStatus(siapAbsen(), 'kuning'); return; }
   terakhir[c.kode] = Date.now(); calon = null; tampilLangkah(null);
   await catatAbsen(c.k, c.skor, 'dikonfirmasi kepala gudang');
 }
@@ -205,21 +234,27 @@ function setStatus(t, w = '') { const s = $('#status'); s.textContent = t; s.cla
 async function catatAbsen(k, skor, cara = '') {
   const tgl = tanggalIni();
   const ada = data.absensi.find((a) => a.tanggal === tgl && String(a.kode) === String(k.kode));
-  const jenis = jenisAbsen === 'otomatis' ? (ada?.masuk ? 'pulang' : 'masuk') : jenisAbsen;
+  const jenis = jenisAbsen;
   const jam = jamIni();
+  const lokasi = await ambilLokasi();
+  const alasan = jenis === 'lembur' ? $('#alasan-lembur').value.trim() : '';
   const peran = data.peran.find((p) => String(p.id) === String(k.peran_id));
-  const isi = { aksi: 'absen', tanggal: tgl, kode: k.kode, nama: k.nama, jenis, jam, peran_id: k.peran_id || '', peran: peran?.jabatan || '', skor: cara ? `${skor.toFixed(2)} (${cara})` : skor.toFixed(2) };
+  const isi = { aksi: 'absen', tanggal: tgl, kode: k.kode, nama: k.nama, jenis, jam, peran_id: k.peran_id || '', peran: peran?.jabatan || '', skor: cara ? `${skor.toFixed(2)} (${cara})` : skor.toFixed(2),
+    lokasi: teksLokasi(lokasi), alasan_lembur: alasan };
   // Catat di HP dulu supaya daftar pekerjaan langsung terisi walau sinyal hilang
   const r = ada || { tanggal: tgl, kode: String(k.kode), nama: k.nama, peran_id: isi.peran_id, peran: isi.peran };
-  if (jenis === 'pulang') r.pulang = jam; else if (!r.masuk) r.masuk = jam;
+  if (jenis === 'pulang') { r.pulang = jam; r.lokasi_pulang = isi.lokasi; }
+  else if (jenis === 'lembur') { r.lembur = jam; r.alasan_lembur = alasan; r.lokasi_lembur = isi.lokasi; }
+  else if (!r.masuk) { r.masuk = jam; r.lokasi_masuk = isi.lokasi; }
   if (!ada) data.absensi.push(r);
   simpan('data', data);
   const hasil = $('#hasil');
   hasil.hidden = false;
-  hasil.innerHTML = `<strong>${k.nama}</strong><span>${jenis === 'pulang' ? 'Pulang' : 'Masuk'} ${jam}</span>`;
+  const NAMA_J = { masuk: 'Masuk', pulang: 'Pulang', lembur: 'Lembur' };
+  hasil.innerHTML = `<strong>${esc(k.nama)}</strong><span>${NAMA_J[jenis]} ${jam}${lokasi ? ' · 📍' : ' · tanpa lokasi'}</span>`;
   hasil.className = `hasil ${jenis}`;
   if (navigator.vibrate) navigator.vibrate(120);
-  setStatus(`Tercatat: ${k.nama} ${jenis} ${jam}`, 'hijau');
+  setStatus(`Tercatat: ${k.nama} ${jenis} ${jam}${lokasi ? '' : ' (lokasi tidak terbaca)'}`, lokasi ? 'hijau' : 'kuning');
   setTimeout(() => { hasil.hidden = true; }, 3500);
   try { await kirim(isi); } catch { antrian.push(isi); simpan('antrian', antrian); }
   tampilSinyal();
@@ -242,6 +277,10 @@ function tampilPeran() {
         <div class="isian"><label>Masuk</label><input type="time" data-k="masuk" value="${esc(u.masuk ?? a.masuk ?? '')}"></div>
         <div class="isian"><label>Pulang</label><input type="time" data-k="pulang" value="${esc(u.pulang ?? a.pulang ?? '')}"></div>
       </div>
+      <div class="dua">
+        <div class="isian"><label>Lembur</label><input type="time" data-k="lembur" value="${esc(u.lembur ?? a.lembur ?? '')}"></div>
+        <div class="isian"><label>Alasan lembur</label><input data-k="alasan_lembur" value="${esc(u.alasan_lembur ?? a.alasan_lembur ?? '')}" placeholder="wajib bila lembur"></div>
+      </div>
       <div class="isian"><label>Pekerjaan hari ini</label><select data-k="peran_id" class="${k && String(peranId) !== String(k.peran_id) ? 'beda' : ''}">${opsi(peranId)}</select></div>
       <div class="isian"><label>Catatan</label><input data-k="catatan" value="${esc(u.catatan ?? a.catatan ?? '')}" placeholder="mis. pindah ke jemur siang"></div>
     </div>`;
@@ -263,11 +302,14 @@ async function simpanPeran() {
     const k = data.karyawan.find((x) => String(x.kode) === String(a.kode));
     const peranId = u.peran_id ?? a.peran_id ?? k?.peran_id ?? '';
     const p = data.peran.find((x) => String(x.id) === String(peranId));
-    return { tanggal: tgl, kode: a.kode, nama: a.nama, peran_id: peranId, peran: p?.jabatan || '', catatan: u.catatan ?? a.catatan ?? '', masuk: u.masuk ?? a.masuk ?? '', pulang: u.pulang ?? a.pulang ?? '' };
+    return { tanggal: tgl, kode: a.kode, nama: a.nama, peran_id: peranId, peran: p?.jabatan || '', catatan: u.catatan ?? a.catatan ?? '', masuk: u.masuk ?? a.masuk ?? '', pulang: u.pulang ?? a.pulang ?? '',
+      lembur: u.lembur ?? a.lembur ?? '', alasan_lembur: u.alasan_lembur ?? a.alasan_lembur ?? '' };
   });
   const kurang = daftar.filter((x) => !x.peran_id);
   const pesan = $('#pesan-peran');
   pesan.hidden = false;
+  const tanpaAlasan = daftar.filter((x) => x.lembur && !String(x.alasan_lembur || '').trim());
+  if (tanpaAlasan.length) { pesan.className = 'pesan kuning'; pesan.textContent = `Isi alasan lembur untuk: ${tanpaAlasan.map((x) => x.nama).join(', ')}`; return; }
   if (kurang.length) { pesan.className = 'pesan kuning'; pesan.textContent = `Pilih pekerjaan untuk: ${kurang.map((x) => x.nama).join(', ')}`; return; }
   for (const x of daftar) Object.assign(data.absensi.find((a) => a.tanggal === tgl && a.kode === x.kode), x);
   simpan('data', data);
@@ -373,7 +415,13 @@ async function mulai() {
   document.querySelectorAll('.pilih-jenis button').forEach((b) => b.addEventListener('click', () => {
     jenisAbsen = b.dataset.jenis;
     document.querySelectorAll('.pilih-jenis button').forEach((x) => x.classList.toggle('aktif', x === b));
+    $('#isi-lembur').hidden = jenisAbsen !== 'lembur';
+    const t = siapAbsen();
+    setStatus(t || `Absen ${b.textContent.toLowerCase()}: arahkan wajah ke kamera.`, t ? 'kuning' : '');
+    ambilLokasi();
   }));
+  // Lokasi diperbarui tiap menit selama halaman absen terbuka, supaya saat wajah dikenali koordinatnya sudah siap
+  setInterval(() => { if (halaman === 'absen' && jenisAbsen) ambilLokasi(); }, 60000);
   $('#ganti-kamera').addEventListener('click', () => { kameraDepan = !kameraDepan; pindah(halaman); });
   $('#tgl-peran').addEventListener('change', tampilPeran);
   $('#simpan-peran').addEventListener('click', simpanPeran);
