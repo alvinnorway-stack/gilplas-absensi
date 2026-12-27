@@ -129,3 +129,15 @@ textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #D6
 .ket-muat { color: #667085; font-size: 13px; margin: 0 0 8px; }
 .dua-tombol { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 4px; }
 .dua-tombol .tombol { text-align: center; }
+.lokasi-absen { margin: -2px 0 8px; font-size: 13px; } .lokasi-absen.merah { color: #912018; }
+#isi-lembur[hidden] { display: none; }
+
+/* Revisi dari admin (HP gudang) */
+.titik-revisi { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 99px; background: #DC2626; color: #fff; font-size: 11px; line-height: 18px; vertical-align: 1px; }
+.kartu-orang.revisi { border-color: #F59E0B; background: #FFFBEB; }
+.alasan-admin { margin: 8px 0; padding: 8px 10px; border-left: 3px solid #F59E0B; background: #fff; font-size: 14px; }
+.form-revisi { margin-top: 10px; border-top: 1px dashed var(--garis); padding-top: 10px; }
+.form-revisi .dua { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.form-revisi .timbang-rev { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-bottom: 6px; }
+.chip.kuning { background: #FDE68A; color: #7A3E06; }
+.titik-revisi[hidden] { display: none; }

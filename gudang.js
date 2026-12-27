@@ -87,7 +87,7 @@ async function muat() {
     lapor = j.lapor || []; simpan('gudang_lapor', lapor);
   } catch (e) { pesan(`Belum bisa memuat data terbaru: ${e.message}`, 'kuning'); }
   await kirimAntri();
-  isiPilihan(); tampilRiwayat(); tampilSinyal();
+  isiPilihan(); tampilRiwayat(); tampilRevisi(); tampilSinyal();
 }
 
 async function kirimAntri() {
@@ -241,7 +241,7 @@ function stokBahan(id, kondisi = kondisiM()) {
     const s = (master?.sortir || []).find((x) => String(x.jenis_id) === String(id));
     let berat = s?.kg || 0;
     for (const l of semuaLapor()) {
-      if (l.jenis !== 'muat' || dikenal(l.id) || !Array.isArray(l.isi?.baris)) continue;
+      if (l.jenis !== 'muat' || l.isi?.tipe === 'sisa' || dikenal(l.id) || !Array.isArray(l.isi?.baris)) continue;
       for (const b of l.isi.baris) if (String(b.jenis_id) === String(id) && b.kondisi === 'sortir') berat -= Number(b.kg) || 0;
     }
     return s || berat > 0 ? { karung: null, kg: bulat(berat) } : null;
@@ -253,14 +253,35 @@ function stokBahan(id, kondisi = kondisiM()) {
   const jenisLapor = basah ? 'giling' : 'kering';
   for (const l of semuaLapor()) {
     if (l.isi?.versi !== 2 || !Array.isArray(l.isi.baris)) continue;
-    if (l.jenis === jenisLapor && !sudah.includes(l.id)) {
+    if (l.jenis === jenisLapor && master?.lapor_selesai) {
+      // Per baris: lewati yang sudah disetujui/batal di SI, yang sudah diganti revisi, dan revisi yang sudah tergantikan
+      for (const [i, b] of l.isi.baris.entries()) {
+        if (String(b.jenis_id) !== String(id) || !barisDihitung(l, i)) continue;
+        karung += Number(b.karung) || 0; berat += Number(b.kg) || 0;
+      }
+    } else if (l.jenis === jenisLapor && !sudah.includes(l.id) && !l.isi.revisi) {
       for (const b of l.isi.baris) if (String(b.jenis_id) === String(id)) { karung += Number(b.karung) || 0; berat += Number(b.kg) || 0; }
-    } else if (l.jenis === 'muat' && !dikenal(l.id)) {
+    } else if (l.jenis === 'muat' && l.isi?.tipe !== 'sisa' && !dikenal(l.id)) {
       for (const b of l.isi.baris) if (String(b.jenis_id) === String(id) && (b.kondisi || 'kering') === kondisi) { karung -= Number(b.karung) || 0; berat -= Number(b.kg) || 0; }
     }
   }
   return karung > 0 || s ? { karung, kg: bulat(berat), kg_karung: s?.kg_karung } : null;
 }
+// Baris laporan giling/kering di HP ini yang belum dihitung SI di stok master
+function barisDihitung(l, i) {
+  const selesai = master?.lapor_selesai || [];
+  const r = l.isi?.revisi;
+  if (r) {
+    // Revisi laporan yang sudah disetujui: stok master sudah memuat angka lama sampai SI menerapkan koreksinya
+    if (r.hapus || r.disetujui || selesai.includes(l.id)) return false;
+    // Hanya revisi terakhir untuk laporan yang sama
+    return !revisiLokal().some((x) => x.isi.revisi.ref === r.ref && x.id !== l.id && String(x.waktu || '9') > String(l.waktu || '9'));
+  }
+  const hid = `${l.id}:${i}`;
+  if (selesai.includes(hid) || (master?.lapor_ganti || []).includes(hid)) return false;
+  return !revisiLokal().some((x) => x.isi.revisi.hp_id === hid);
+}
+const revisiLokal = () => semuaLapor().filter((l) => l.isi?.revisi);
 const rataKarung = (id, kondisi = kondisiM()) => {
   const s = stokBahan(id, kondisi);
   if (kondisi === 'basah' && s?.kg_karung > 0) return s.kg_karung;
@@ -561,6 +582,52 @@ async function kirimLaporan(e, k) {
   tampilRiwayat();
 }
 
+// ---------- Sisa fisik gudang (hitung karung yang masih ada, mis. setelah muat) ----------
+// Dikirim sebagai laporan jenis 'muat' dengan isi.tipe = 'sisa' (Apps Script tidak perlu diubah). SI hanya membandingkan
+// dengan saldo tercatat; tidak mengubah stok.
+let sisaTambahan = []; // [{ jenis_id, kondisi }] bahan yang ditambah manual
+function barisSisa() {
+  const xs = [];
+  for (const kondisi of ['kering', 'basah']) {
+    for (const b of daftarBahan()) {
+      const s = stokBahan(b.id, kondisi);
+      if ((s && (s.karung > 0 || s.kg > 0.01)) || sisaTambahan.some((x) => String(x.jenis_id) === String(b.id) && x.kondisi === kondisi)) xs.push({ jenis_id: b.id, nama: b.nama, kondisi, tercatat: s ? Math.max(0, Math.round(s.karung)) : 0, kg: s ? Math.max(0, s.kg) : 0 });
+    }
+  }
+  return xs;
+}
+function isiSisa() {
+  const lama = Object.fromEntries([...document.querySelectorAll('#f-tabel [data-sisa]')].map((i) => [i.dataset.sisa, i.value]));
+  const xs = barisSisa();
+  $('#f-tabel').innerHTML = xs.length ? `<table class="tabel-hasil"><thead><tr><th>Bahan</th><th class="kanan">Tercatat</th><th class="kanan">Ada (karung)</th></tr></thead><tbody>${xs.map((b) => {
+    const k = `${b.jenis_id}:${b.kondisi}`;
+    return `<tr><td>${esc(b.nama)} <span class="lencana-kondisi ${b.kondisi}">${b.kondisi}</span></td><td class="kanan sub">${b.tercatat.toLocaleString('id-ID')} krg<br>${b.kg.toLocaleString('id-ID', { maximumFractionDigits: 1 })} kg</td>
+      <td class="kanan"><input data-sisa="${esc(k)}" inputmode="numeric" autocomplete="off" style="width:80px;text-align:right" value="${esc(lama[k] ?? '')}"></td></tr>`;
+  }).join('')}</tbody></table>` : '<div class="kosong">Belum ada stok tercatat. Tambahkan bahan di bawah.</div>';
+  $('#f-bahan').innerHTML = `<option value="">Pilih bahan</option>${daftarBahan().map((b) => `<option value="${b.id}">${esc(b.nama)}</option>`).join('')}`;
+}
+async function kirimSisa(e) {
+  e.preventDefault();
+  const tanggal = $('#f-tanggal').value;
+  if (!tanggal) { pesan('Isi tanggal', 'kuning'); return; }
+  const baris = [];
+  for (const b of barisSisa()) {
+    const i = document.querySelector(`#f-tabel [data-sisa="${b.jenis_id}:${b.kondisi}"]`);
+    const v = String(i?.value ?? '').trim();
+    if (v === '') continue;
+    const n = angka(v);
+    if (!(n >= 0 && Number.isInteger(n))) { pesan(`${b.nama} ${b.kondisi}: jumlah karung harus bilangan bulat`, 'kuning'); return; }
+    baris.push({ jenis_id: Number(b.jenis_id), nama: b.nama, kondisi: b.kondisi, karung: n, tercatat: b.tercatat });
+  }
+  if (!baris.length) { pesan('Isi jumlah karung minimal satu bahan', 'kuning'); return; }
+  const l = { id: idBaru(), jenis: 'muat', tanggal, isi: { versi: 2, tipe: 'sisa', baris, catatan: $('#f-catatan').value.trim() || null } };
+  antri.push(l); simpan('gudang_antri', antri);
+  sisaTambahan = []; $('#f-catatan').value = ''; $('#f-tabel').innerHTML = '';
+  await kirimAntri();
+  pesan(antri.some((x) => x.id === l.id) ? 'Tersimpan di HP, akan terkirim otomatis saat ada sinyal.' : 'Sisa fisik terkirim. Admin akan membandingkan dengan stok di laptop.', antri.length ? 'kuning' : 'hijau');
+  isiSisa(); tampilRiwayat();
+}
+
 // ---------- Riwayat ----------
 function uraian(l) {
   const x = l.isi || {};
@@ -572,6 +639,16 @@ function uraian(l) {
     const t = bulat(x.baris.reduce((s, b) => s + (Number(b.kg) || 0), 0));
     const kepala = l.jenis === 'timbang' ? `Timbang ulang jemput ${esc(x.nomor || '')}` : `Supplier datang${x.supplier_baru ? ' (supplier baru)' : ''}`;
     return `<strong>${kepala}</strong> · ${esc(x.lapak || '')} · ${kg(t)}${x.foto?.length ? `<div class="sub">${x.foto.length} foto</div>` : ''}<div class="rinci">${x.baris.map((b) => `<div>${esc(b.nama)}: ${kg(b.kg)}</div>`).join('')}${x.catatan ? `<div class="sub">${esc(x.catatan)}</div>` : ''}</div>`;
+  }
+  if (x.revisi) {
+    const kepala = `Revisi ${esc(x.revisi.nomor || '')} (${l.jenis === 'giling' ? 'selesai giling' : 'selesai jemur'})`;
+    if (x.revisi.hapus) return `<strong>${kepala}</strong> · dihapus (salah input)${x.catatan ? `<div class="sub">${esc(x.catatan)}</div>` : ''}`;
+    const b = x.baris?.[0] || {};
+    return `<strong>${kepala}</strong> · ${esc(b.nama || namaBahan(b.jenis_id))}: ${b.karung} krg${b.timbang ? '' : ` × ${Number(b.kg_karung).toLocaleString('id-ID')}`} = ${kg(b.kg)}${b.habis ? ' (habis)' : ''}${x.catatan ? `<div class="sub">${esc(x.catatan)}</div>` : ''}`;
+  }
+  if (l.jenis === 'muat' && x.tipe === 'sisa') {
+    const n = (x.baris || []).reduce((t, b) => t + (Number(b.karung) || 0), 0);
+    return `<strong>Sisa fisik gudang</strong> · ${n.toLocaleString('id-ID')} karung<div class="rinci">${(x.baris || []).map((b) => `<div>${esc(b.nama || namaBahan(b.jenis_id))} (${esc(b.kondisi)}): ${b.karung} krg${b.tercatat != null ? ` <span class="sub">(tercatat ${b.tercatat})</span>` : ''}</div>`).join('')}${x.catatan ? `<div class="sub">${esc(x.catatan)}</div>` : ''}</div>`;
   }
   const judul = l.jenis === 'giling' ? 'Selesai giling (basah)' : l.jenis === 'kering' ? 'Selesai jemur (kering)' : l.jenis === 'muat' ? 'Pengiriman' : 'Mulai jemur';
   if (l.jenis === 'muat' && x.baris) {
@@ -590,8 +667,11 @@ function uraian(l) {
 function kartuLapor(l) {
   const belum = antri.some((a) => a.id === l.id);
   const masuk = dikenal(l.id);
+  const kembali = (master?.revisi || []).some((r) => r.hp_lapor === l.id);
+  const status = belum ? 'belum terkirim' : l.isi?.revisi ? (masuk ? 'revisi diterapkan di SI' : 'revisi menunggu admin')
+    : masuk ? (l.jenis === 'sortir' ? 'sudah masuk payroll' : ['timbang', 'datang'].includes(l.jenis) ? 'diterima admin' : 'sudah masuk SI') : 'menunggu admin';
   return `<div class="kartu-orang lapor">
-    <div class="nama"><strong>${esc(tgl(l.tanggal))}</strong><span class="chip ${masuk ? 'ok' : ''}">${belum ? 'belum terkirim' : masuk ? (l.jenis === 'sortir' ? 'sudah masuk payroll' : ['timbang', 'datang'].includes(l.jenis) ? 'diterima admin' : 'sudah masuk SI') : 'menunggu admin'}</span></div>
+    <div class="nama"><strong>${esc(tgl(l.tanggal))}</strong><span><span class="chip ${masuk ? 'ok' : ''}">${status}</span>${kembali ? '<span class="chip kuning">dikembalikan admin</span>' : ''}</span></div>
     <div class="ket">${uraian(l)}</div>
     ${masuk ? '' : `<button type="button" class="tombol-teks" data-hapus="${esc(l.id)}">Hapus laporan ini</button>`}
   </div>`;
@@ -603,6 +683,96 @@ function tampilRiwayat() {
   $('#lapor-hari').innerHTML = hari.length ? hari.map(kartuLapor).join('') : '<div class="kosong">Belum ada laporan hari ini.</div>';
   document.querySelectorAll('[data-hapus]').forEach((b) => b.addEventListener('click', () => hapus(b.dataset.hapus)));
 }
+// ---------- Revisi dari admin ----------
+// master.revisi: laporan yang dikembalikan admin. Kiriman revisi = laporan biasa (jenis giling/kering) dengan isi.revisi,
+// diterapkan SI sekali ke laporan yang sama (nomor tetap).
+const revisiTerkirim = (r) => revisiLokal().find((l) => Number(l.isi.revisi.rev) === Number(r.rev));
+const revisiTerbuka = () => (master?.revisi || []).filter((r) => !revisiTerkirim(r));
+let bukaRevisi = null;
+function tampilRevisi() {
+  const xs = master?.revisi || [];
+  const n = revisiTerbuka().length;
+  const t = $('#jml-revisi'); t.hidden = !n; t.textContent = n;
+  $('#daftar-revisi').innerHTML = xs.length ? xs.map(kartuRevisi).join('') : '<div class="kosong">Tidak ada laporan yang dikembalikan admin.</div>';
+  document.querySelectorAll('[data-rev-buka]').forEach((b) => b.addEventListener('click', () => { bukaRevisi = Number(b.dataset.revBuka); tampilRevisi(); }));
+  document.querySelectorAll('[data-rev-tutup]').forEach((b) => b.addEventListener('click', () => { bukaRevisi = null; tampilRevisi(); }));
+  document.querySelectorAll('[data-rev-tambah]').forEach((b) => b.addEventListener('click', () => { b.closest('.form-revisi').querySelector('.daftar-timbang-rev').insertAdjacentHTML('beforeend', barisTimbangRev()); pasangHapusTimbang(); }));
+  document.querySelectorAll('[data-rev-kirim]').forEach((b) => b.addEventListener('click', () => kirimRevisi(Number(b.dataset.revKirim), false)));
+  document.querySelectorAll('[data-rev-hapus]').forEach((b) => b.addEventListener('click', () => kirimRevisi(Number(b.dataset.revHapus), true)));
+  pasangHapusTimbang();
+}
+function pasangHapusTimbang() {
+  document.querySelectorAll('[data-rev-hapus-t]').forEach((b) => { b.onclick = () => b.closest('.timbang-rev').remove(); });
+}
+const barisTimbangRev = (kgV = '', krg = '') => `<div class="timbang-rev"><input class="rt-kg" inputmode="decimal" placeholder="berat (kg)" value="${esc(kgV)}"><input class="rt-krg" inputmode="numeric" placeholder="karung" value="${esc(krg)}"><button type="button" class="tombol-teks merah" data-rev-hapus-t aria-label="Hapus baris timbang">✕</button></div>`;
+const angkaKoma = (n) => String(n ?? '').replace('.', ',');
+function kartuRevisi(r) {
+  const terkirim = revisiTerkirim(r);
+  const kering = r.tahap === 'kering';
+  const isi = kering && r.timbang ? `${r.karung} karung = ${kg(r.kg)} (${r.timbang.map((t) => `${t.karung} krg ${kg(t.kg)}`).join(' + ')})` : `${r.karung} karung × ${kg(r.kg_karung)} = ${kg(r.kg)}`;
+  const pilihan = daftarBahan().map((b) => `<option value="${b.id}" ${String(b.id) === String(r.jenis_id) ? 'selected' : ''}>${esc(b.nama)}</option>`).join('');
+  const form = bukaRevisi === r.rev && !terkirim ? `<div class="form-revisi" data-form-rev="${r.rev}">
+      <div class="isian"><label>Tanggal ${kering ? 'selesai jemur' : 'selesai giling'}</label><input class="rv-tanggal" type="date" value="${esc(r.tanggal)}" max="${hariIni()}"></div>
+      <div class="isian"><label>Nama bahan</label><select class="rv-bahan">${pilihan}</select></div>
+      ${kering ? `<label class="sub">Timbang (berat dan jumlah karung tiap timbang)</label>
+        <div class="daftar-timbang-rev">${(r.timbang || [{ kg: r.kg, karung: r.karung }]).map((t) => barisTimbangRev(angkaKoma(t.kg), t.karung)).join('')}</div>
+        <button type="button" class="tombol tipis kecil" data-rev-tambah>+ baris timbang</button>
+        <label class="centang"><input type="checkbox" class="rv-habis" ${r.habis ? 'checked' : ''}> Basah bahan ini habis dijemur</label>`
+      : `<div class="dua"><div class="isian"><label>Asumsi kg per karung</label><input class="rv-perkarung" inputmode="decimal" value="${esc(angkaKoma(r.kg_karung))}"></div>
+        <div class="isian"><label>Jumlah karung</label><input class="rv-jumlah" inputmode="numeric" value="${esc(r.karung)}"></div></div>`}
+      <div class="isian"><label>Catatan untuk admin</label><input class="rv-catatan" placeholder="mis. sudah dihitung ulang"></div>
+      <button type="button" class="tombol utama penuh" data-rev-kirim="${r.rev}">Kirim perbaikan ke admin</button>
+      <button type="button" class="tombol-teks merah" data-rev-hapus="${r.rev}">Hapus laporan ini (salah input)</button>
+      <button type="button" class="tombol-teks" data-rev-tutup>Batal</button>
+    </div>` : '';
+  return `<div class="kartu-orang revisi">
+    <div class="nama"><strong>${esc(r.nomor)} · ${esc(tgl(r.tanggal))}</strong><span class="chip ${terkirim ? 'ok' : 'kuning'}">${terkirim ? (antri.some((a) => a.id === terkirim.id) ? 'belum terkirim' : 'terkirim, menunggu admin') : 'perlu diperbaiki'}</span></div>
+    <div class="ket"><strong>${kering ? 'Selesai jemur (kering)' : 'Selesai giling (basah)'}</strong> · ${esc(r.nama)}: ${isi}${r.habis ? ' (habis)' : ''}</div>
+    ${r.status === 'disetujui' ? '<div class="sub">Laporan ini sudah disetujui admin. Hanya laporan ini yang dikoreksi; laporan sesudahnya tidak berubah.</div>' : ''}
+    <div class="alasan-admin">Alasan admin: ${esc(r.alasan)}<div class="sub">${esc(r.oleh || '')} · ${esc(tgl(String(r.pada).slice(0, 10)))} ${esc(String(r.pada).slice(11, 16))}</div></div>
+    ${terkirim ? `<div class="sub">Perbaikan sudah dikirim. Menunggu admin menarik laporan di laptop.</div>` : bukaRevisi === r.rev ? form : `<button type="button" class="tombol kecil" data-rev-buka="${r.rev}">Perbaiki / hapus</button>`}
+  </div>`;
+}
+async function kirimRevisi(rev, hapusLapor) {
+  const r = (master?.revisi || []).find((x) => x.rev === rev);
+  if (!r || revisiTerkirim(r)) return;
+  const f = document.querySelector(`[data-form-rev="${rev}"]`);
+  const catatan = f.querySelector('.rv-catatan').value.trim() || null;
+  const tanggal = f.querySelector('.rv-tanggal').value || r.tanggal;
+  const ref = { rev: r.rev, ref: r.ref, nomor: r.nomor, hp_id: r.hp_id || null, disetujui: r.status === 'disetujui' };
+  let baris = [];
+  if (hapusLapor) {
+    if (!confirm(`Hapus ${r.nomor}? Laporan ini dibatalkan di SI dan tidak dihitung di stok.`)) return;
+    ref.hapus = true;
+  } else {
+    const id = f.querySelector('.rv-bahan').value;
+    if (!id) { alert('Pilih nama bahan'); return; }
+    if (r.tahap === 'kering') {
+      const t = [...f.querySelectorAll('.timbang-rev')].map((x) => ({ kg: angka(x.querySelector('.rt-kg').value), karung: angka(x.querySelector('.rt-krg').value) }))
+        .filter((x) => x.kg || x.karung);
+      if (!t.length) { alert('Isi minimal satu baris timbang'); return; }
+      for (const [i, x] of t.entries()) {
+        if (!(x.kg > 0) || !(x.karung > 0 && Number.isInteger(x.karung))) { alert(`Baris timbang ${i + 1}: isi berat dan jumlah karung (bilangan bulat)`); return; }
+        if (x.kg / x.karung > 200) { alert(`Baris timbang ${i + 1}: terlalu berat (lebih dari 200 kg per karung)`); return; }
+      }
+      const timbang = t.map((x) => ({ kg: bulat(x.kg), karung: x.karung }));
+      const karung = timbang.reduce((a, x) => a + x.karung, 0); const berat = bulat(timbang.reduce((a, x) => a + x.kg, 0));
+      baris = [{ jenis_id: Number(id), nama: namaBahan(id), karung, kg: berat, kg_karung: bulat(berat / karung), timbang, habis: f.querySelector('.rv-habis').checked }];
+    } else {
+      const per = angka(f.querySelector('.rv-perkarung').value); const n = angka(f.querySelector('.rv-jumlah').value);
+      if (!(per > 0 && per <= 200)) { alert('Asumsi berat per karung harus antara 0 dan 200 kg'); return; }
+      if (!(n > 0 && Number.isInteger(n))) { alert('Jumlah karung harus bilangan bulat'); return; }
+      baris = [{ jenis_id: Number(id), nama: namaBahan(id), kg_karung: bulat(per), karung: n, kg: bulat(per * n) }];
+    }
+  }
+  const l = { id: idBaru(), jenis: r.tahap, tanggal, isi: { versi: 2, revisi: ref, catatan, baris } };
+  antri.push(l); simpan('gudang_antri', antri);
+  bukaRevisi = null;
+  await kirimAntri();
+  tampilRevisi(); tampilRiwayat();
+  alert(antri.some((x) => x.id === l.id) ? 'Tersimpan di HP, akan terkirim otomatis saat ada sinyal.' : `Perbaikan ${r.nomor} terkirim. Admin akan menarik dan menyetujui di laptop.`);
+}
+
 async function hapus(id) {
   if (!confirm('Hapus laporan ini?')) return;
   if (antri.some((a) => a.id === id)) { antri = antri.filter((a) => a.id !== id); simpan('gudang_antri', antri); }
@@ -615,6 +785,7 @@ async function hapus(id) {
 
 function pilihLapor(jenis) {
   document.querySelectorAll('#pilih-lapor button').forEach((b) => b.classList.toggle('aktif', b.dataset.jenis === jenis));
+  $('#f-f').hidden = jenis !== 'sisa'; if (jenis === 'sisa') isiSisa();
   $('#f-g').hidden = jenis !== 'giling'; $('#f-k').hidden = jenis !== 'kering'; $('#f-m').hidden = jenis !== 'muat'; $('#f-s').hidden = jenis !== 'sortir'; $('#f-t').hidden = jenis !== 'timbang';
   $('#pesan-lapor').hidden = true;
 }
@@ -625,7 +796,7 @@ function pindah(hal) {
 }
 
 function mulai() {
-  ['#g-tanggal', '#k-tanggal', '#m-tanggal', '#s-tanggal', '#t-tanggal'].forEach((s) => { $(s).value = hariIni(); $(s).max = hariIni(); });
+  ['#g-tanggal', '#k-tanggal', '#m-tanggal', '#s-tanggal', '#t-tanggal', '#f-tanggal'].forEach((s) => { $(s).value = hariIni(); $(s).max = hariIni(); });
   tampilAlamat(); $('#atur-pin').value = atur.pin || '';
   document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => { pindah(b.dataset.hal); if (b.dataset.hal !== 'atur') muat(); }));
   document.querySelectorAll('#pilih-lapor button').forEach((b) => b.addEventListener('click', () => pilihLapor(b.dataset.jenis)));
@@ -639,6 +810,13 @@ function mulai() {
   $('#m-jumlah').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tambah('m'); } });
   $('[data-tambah=m]').addEventListener('click', () => tambah('m'));
   $('#f-m').addEventListener('submit', (e) => kirimLaporan(e, 'm'));
+  $('#f-f').addEventListener('submit', kirimSisa);
+  $('#f-tambah').addEventListener('click', () => {
+    const id = $('#f-bahan').value; if (!id) { pesan('Pilih bahan', 'kuning'); return; }
+    const kondisi = $('#f-kondisi').value;
+    if (!sisaTambahan.some((x) => String(x.jenis_id) === id && x.kondisi === kondisi)) sisaTambahan.push({ jenis_id: Number(id), kondisi });
+    isiSisa();
+  });
   for (const k of ['g', 'k']) {
     $(`#${k}-bahan`).addEventListener('change', () => { if (k === 'k') return; const a = asumsi[k][$(`#${k}-bahan`).value]; if (a && !$(`#${k}-perkarung`).value) $(`#${k}-perkarung`).value = String(a).replace('.', ','); hitungTotal(k); });
     if (k === 'g') {
@@ -659,6 +837,7 @@ function mulai() {
   $('[data-tambah=t]').addEventListener('click', () => tambah('t'));
   $('#f-t').addEventListener('submit', (e) => kirimLaporan(e, 't'));
   $('#muat').addEventListener('click', muat);
+  $('#muat-revisi').addEventListener('click', muat);
   $('#atur-simpan').addEventListener('click', async () => {
     atur.url = $('#atur-url').value.trim(); atur.pin = $('#atur-pin').value.trim();
     simpan('atur', { ...ambil('atur', {}), ...atur });
@@ -669,7 +848,7 @@ function mulai() {
   window.addEventListener('online', () => { kirimAntri().then(tampilRiwayat); });
   window.addEventListener('offline', tampilSinyal);
   window.addEventListener('beforeunload', (e) => { if (daftar.g.length || daftar.k.length || daftar.m.length || daftar.s.length || daftar.t.length || bacaTimbang().length) e.preventDefault(); });
-  isiPilihan(); tampilRiwayat(); tampilSinyal();
+  isiPilihan(); tampilRiwayat(); tampilRevisi(); tampilSinyal();
   if (atur.url) muat(); else pindah('atur');
 }
 mulai();

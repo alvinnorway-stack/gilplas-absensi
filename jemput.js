@@ -168,7 +168,7 @@ function tampilGaleri() {
     const hapus = (fid) => (fid ? `<button type="button" class="hapus-foto" data-file="${esc(fid)}" aria-label="Hapus foto">×</button>` : '');
     el.innerHTML = antri.filter((f) => String(f.jemput_id) === String(aktif.id) && f.jenis === jenis).map((f) => `
       <figure data-kunci="${esc(f.kunci)}"><img src="data:${f.mime};base64,${f.data}" alt="Foto ${jenis}">${f.status === 'ok' ? hapus(f.file_id) : ''}
-        <figcaption class="${f.status === 'ok' ? 'ok' : f.status === 'gagal' ? 'gagal' : ''}">${f.status === 'ok' ? 'terkirim' : f.status === 'gagal' ? 'gagal, ketuk untuk ulang' : 'mengirim…'}</figcaption></figure>`).join('')
+        <figcaption class="${f.status === 'ok' ? 'ok' : f.status === 'gagal' ? 'gagal' : ''}">${f.status === 'ok' ? 'terkirim' : f.status === 'gagal' ? 'gagal, ketuk untuk ulang' : 'mengirim…'}${f.lokasi ? ' · 📍' : ''}</figcaption></figure>`).join('')
       + terkirim.map((f) => `<figure>${hapus(f.file_id)}<figcaption class="ok">terkirim sebelumnya</figcaption></figure>`).join('');
     el.querySelectorAll('figure[data-kunci]').forEach((fig) => fig.addEventListener('click', () => {
       const f = antri.find((x) => x.kunci === fig.dataset.kunci);
@@ -225,10 +225,25 @@ function perkecil(file, maks = 1600) {
   });
 }
 
+// Lokasi saat foto diambil (izin lokasi browser). Posisi terakhir dipakai ulang bila belum lewat 2 menit.
+let posisiAkhir = null;
+function ambilLokasi() {
+  if (!navigator.geolocation) return Promise.resolve(null);
+  if (posisiAkhir && Date.now() - posisiAkhir.waktu < 120000) return Promise.resolve(posisiAkhir);
+  return new Promise((selesai) => {
+    navigator.geolocation.getCurrentPosition(
+      (p) => { posisiAkhir = { lat: Math.round(p.coords.latitude * 1e6) / 1e6, lng: Math.round(p.coords.longitude * 1e6) / 1e6, akurasi: Math.round(p.coords.accuracy), waktu: Date.now() }; selesai(posisiAkhir); },
+      () => selesai(null),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  });
+}
+
 async function unggah(f) {
   f.status = 'kirim'; tampilGaleri();
   try {
-    const r = await kirim({ aksi: 'jemput_foto', jemput_id: f.jemput_id, jenis: f.jenis, mime: f.mime, data: f.data });
+    const r = await kirim({ aksi: 'jemput_foto', jemput_id: f.jemput_id, jenis: f.jenis, mime: f.mime, data: f.data,
+      lat: f.lokasi?.lat ?? null, lng: f.lokasi?.lng ?? null, akurasi: f.lokasi?.akurasi ?? null });
     f.status = 'ok'; f.file_id = r.file_id;
     foto.push({ jemput_id: f.jemput_id, jenis: f.jenis, file_id: r.file_id }); simpan('jemput_foto', foto);
   } catch (e) {
@@ -241,9 +256,13 @@ async function pilihFoto(e) {
   const jenis = e.target.dataset.jenis;
   const files = [...(e.target.files || [])];
   e.target.value = '';
+  if (!files.length) return;
+  // Lokasi dicatat saat foto dipilih/diambil; bila izin lokasi ditolak, foto tetap terkirim tanpa lokasi
+  const lokasi = await ambilLokasi();
+  if (!lokasi) pesan('Lokasi tidak tercatat. Izinkan akses lokasi untuk halaman ini dan nyalakan GPS HP, lalu foto lagi bila perlu.', 'kuning');
   for (const file of files) {
     try {
-      const f = { kunci: `${Date.now()}-${Math.random()}`, jemput_id: aktif.id, jenis, mime: 'image/jpeg', data: await perkecil(file), status: 'kirim' };
+      const f = { kunci: `${Date.now()}-${Math.random()}`, jemput_id: aktif.id, jenis, mime: 'image/jpeg', data: await perkecil(file), status: 'kirim', lokasi };
       antri.push(f);
       unggah(f);
     } catch (err) { pesan(err.message, 'merah'); }

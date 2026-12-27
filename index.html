@@ -7,7 +7,7 @@
   <title>Absensi Gilplas</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="ikon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
   <header>
@@ -19,10 +19,15 @@
     <!-- Absen: scan wajah -->
     <section id="hal-absen" class="hal">
       <div class="pilih-jenis" role="radiogroup" aria-label="Jenis absen">
-        <button type="button" data-jenis="otomatis" class="aktif">Otomatis</button>
         <button type="button" data-jenis="masuk">Masuk</button>
         <button type="button" data-jenis="pulang">Pulang</button>
+        <button type="button" data-jenis="lembur">Lembur</button>
       </div>
+      <div id="isi-lembur" class="isian" hidden>
+        <label for="alasan-lembur">Alasan lembur (wajib)</label>
+        <input id="alasan-lembur" placeholder="mis. kejar muat truk Medan" autocomplete="off">
+      </div>
+      <div id="info-lokasi" class="sub lokasi-absen"></div>
       <div class="kamera">
         <video id="video" playsinline muted autoplay></video>
         <div id="bingkai" class="bingkai"></div>
@@ -90,6 +95,6 @@
     <button type="button" data-hal="wajah">Wajah</button>
     <button type="button" data-hal="atur">Pengaturan</button>
   </nav>
-  <script type="module" src="app.js?v=24"></script>
+  <script type="module" src="app.js?v=28"></script>
 </body>
 </html>

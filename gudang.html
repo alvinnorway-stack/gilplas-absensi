@@ -7,7 +7,7 @@
   <title>Gudang Gilplas</title>
   <link rel="manifest" href="manifest-gudang.json">
   <link rel="icon" href="ikon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
   <header>
@@ -21,6 +21,7 @@
         <button type="button" data-jenis="giling" class="aktif">Selesai giling (basah)</button>
         <button type="button" data-jenis="kering">Selesai jemur (kering)</button>
         <button type="button" data-jenis="muat">Pengiriman</button>
+        <button type="button" data-jenis="sisa">Sisa fisik gudang</button>
         <button type="button" data-jenis="sortir">Timbang sortir</button>
         <button type="button" data-jenis="timbang">Timbang bahan baku masuk</button>
       </div>
@@ -82,8 +83,20 @@
           <button type="button" class="tombol penuh" data-tambah="m">+ Tambah ke daftar</button>
         </div>
         <div id="m-tabel"></div>
-        <div class="isian"><label for="m-catatan">Catatan barang tertinggal (tidak muat)</label><textarea id="m-catatan" rows="2" placeholder="mis. gls 1 sisa 2 karung tidak muat"></textarea></div>
+        <div class="isian"><label for="m-catatan">Catatan untuk admin (tidak tercetak di surat jalan)</label><textarea id="m-catatan" rows="2" placeholder="mis. truk penuh, sisa dimuat besok"></textarea><small class="ket">Jumlah karung yang tertinggal di gudang dilaporkan di menu Sisa fisik gudang.</small></div>
         <button class="tombol utama penuh">Kirim data pengiriman</button>
+      </form>
+      <form id="f-f" class="form-lapor" hidden>
+        <div class="isian"><label for="f-tanggal">Tanggal hitung</label><input id="f-tanggal" type="date" required></div>
+        <p class="sub">Hitung karung yang masih ada di gudang, misalnya setelah truk selesai dimuat. Isi jumlah karung yang benar-benar ada. Kosongkan bahan yang tidak dihitung, dan isi 0 bila sudah habis. Angka tercatat hanya sebagai pembanding.</p>
+        <div id="f-tabel"></div>
+        <div class="kotak-isi">
+          <div class="isian"><label for="f-bahan">Bahan lain yang ada di gudang</label><select id="f-bahan"></select></div>
+          <div class="isian"><label for="f-kondisi">Kondisi</label><select id="f-kondisi"><option value="kering">Kering</option><option value="basah">Basah</option></select></div>
+          <button type="button" class="tombol penuh" id="f-tambah">+ Tambah ke daftar</button>
+        </div>
+        <div class="isian"><label for="f-catatan">Catatan</label><textarea id="f-catatan" rows="2"></textarea></div>
+        <button class="tombol utama penuh">Kirim sisa fisik ke admin</button>
       </form>
       <form id="f-s" class="form-lapor" hidden>
         <div class="isian"><label for="s-tanggal">Tanggal timbang</label><input id="s-tanggal" type="date" required></div>
@@ -149,6 +162,12 @@
       <div id="lapor-hari"></div>
     </section>
 
+    <section id="hal-revisi" class="hal" hidden>
+      <div class="baris-atas"><h2>Revisi dari admin</h2><button type="button" id="muat-revisi" class="tombol kecil">Muat ulang</button></div>
+      <p class="sub">Laporan yang dikembalikan admin untuk diperbaiki. Perbaiki angkanya lalu kirim, atau hapus bila salah input. Revisi menggantikan laporan yang sama di SI, tidak menjadi laporan baru.</p>
+      <div id="daftar-revisi"></div>
+    </section>
+
     <section id="hal-riwayat" class="hal" hidden>
       <div class="baris-atas"><h2>Laporan saya</h2><button type="button" id="muat" class="tombol kecil">Muat ulang</button></div>
       <p class="sub">Laporan menunggu admin menarik dan menyetujui di laptop. Yang belum masuk SI masih boleh dihapus.</p>
@@ -165,11 +184,12 @@
     </section>
   </main>
 
-  <nav style="grid-template-columns: repeat(3, 1fr)">
+  <nav style="grid-template-columns: repeat(4, 1fr)">
     <button type="button" data-hal="lapor" class="aktif">Lapor</button>
+    <button type="button" data-hal="revisi">Revisi <span id="jml-revisi" class="titik-revisi" hidden></span></button>
     <button type="button" data-hal="riwayat">Riwayat</button>
     <button type="button" data-hal="atur">Pengaturan</button>
   </nav>
-  <script type="module" src="gudang.js?v=24"></script>
+  <script type="module" src="gudang.js?v=28"></script>
 </body>
 </html>
